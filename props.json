@@ -1,7 +1,7 @@
 {
-  "version": 6,
+  "version": 7,
   "tag": "yoink06-20",
-  "plain": [],
+  "plain": ["small wrapped gifts", "household or holiday items", "clear wall"],
   "featured": { "list": "HSARZXHYZA01", "search": "minute to win it party game supplies" },
   "props": {
     "cups": { "search": "red plastic party cups" },
@@ -30,6 +30,25 @@
     "chairs": { "search": "folding chairs" },
     "gift bows": { "search": "christmas gift bows" },
     "spatulas": { "search": "kitchen spatula" },
-    "bowls": { "search": "plastic serving bowls" }
+    "bowls": { "search": "plastic serving bowls" },
+    "wrapped candy canes": { "search": "individually wrapped candy canes" },
+    "identical wrapped gift boxes": { "search": "gift boxes with lids" },
+    "pairs of oven mitts": { "search": "oven mitts" },
+    "round shatterproof ornaments": { "search": "shatterproof ball ornaments" },
+    "plastic cups": { "search": "red plastic party cups" },
+    "disposable plastic cup": { "search": "red plastic party cups" },
+    "cups or empty bottles": { "search": "red plastic party cups" },
+    "paper plates": { "search": "paper plates" },
+    "equal lengths of ribbon": { "search": "gift wrap ribbon" },
+    "blown up balloons": { "search": "party balloons" },
+    "towel": { "search": "kitchen towels" },
+    "small paper balls": { "search": "printer paper" },
+    "sheets of paper": { "search": "printer paper" },
+    "rolled-up socks": { "search": "holiday socks" },
+    "empty capped plastic water bottles": { "search": "bottled water 24 pack" },
+    "sturdy low table": { "search": "low folding table" },
+    "taper candles": { "search": "taper candles" },
+    "stable nonflammable candle holders": { "search": "taper candle holders" },
+    "painters tape": { "search": "painters tape" }
   }
 }
