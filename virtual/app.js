@@ -3,6 +3,7 @@
 
 import * as R from './rules.js';
 import * as api from './api.js';
+import { confetti } from './confetti.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -188,7 +189,20 @@ function take(next) {
     if (isNew) showMoment(next.game, latest);
   }
   if (next.game.current !== before?.game.current) S.playingFor = false;
+  celebrate(before, next);
   render();
+}
+
+// Confetti when the game finishes, on every screen that is watching. Someone who opens a game
+// that already finished gets it once on that device, not on every reload.
+function celebrate(before, next) {
+  const key = `yoink.virtual.${S.code}.finished`;
+  const seen = () => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+  const mark = (on) => { try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { /* private mode */ } };
+  if (next.game.phase !== 'done') { if (before?.game.phase === 'done') mark(false); return; }
+  if (before ? before.game.phase === 'done' : seen()) return;
+  mark(true);
+  confetti();
 }
 
 // ---------- words ----------
