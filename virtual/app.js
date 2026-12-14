@@ -105,7 +105,7 @@ function deviceLink() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${gameLink(S.code)}#k=${S.token}`);
-      toast('Copied. Open it on your other device to keep your seat. It is only for you.');
+      toast('Copied. Open it on your other device to keep your seat. It is only for you.', 'good');
     } catch { toast("Couldn't copy the link."); }
   };
   return h('p', { class: 'v-note v-center' }, 'Switching devices? ',
@@ -542,7 +542,7 @@ function rulesScreen() {
 function shareCard(game) {
   const url = gameLink(S.code);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch { toast(url); }
+    try { await navigator.clipboard.writeText(url); toast('Link copied!', 'good'); } catch { toast(url); }
   };
   const share = navigator.share ? () => navigator.share({ title: game.name, text: `Join ${game.name}, a virtual white elephant`, url }).catch(() => {}) : null;
   return h('div', { class: 'v-card v-share' },
