@@ -108,7 +108,7 @@ function deviceLink() {
       toast('Copied. Open it on your other device to keep your seat. It is only for you.', 'good');
     } catch { toast("Couldn't copy the link."); }
   };
-  return h('p', { class: 'v-note v-center' }, 'Switching devices? ',
+  return h('div', { class: 'v-device' }, 'Switching devices? ',
     h('button', { class: 'v-text-button', type: 'button', onclick: copy }, 'Copy your personal link'));
 }
 
@@ -571,28 +571,33 @@ function lobby() {
   const enough = ready >= R.LIMITS.minPlayers;
   return [
     hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
-    h('div', { class: 'v-columns' },
+    // Left: getting people in and starting. Right: this player's gift and the rules.
+    h('div', { class: 'v-columns v-columns-lobby' },
       h('div', { class: 'v-side' },
         shareCard(game),
+        h('div', { class: 'v-card' },
+          h('h2', {}, `Players (${game.players.length})`),
+          h('ul', { class: 'v-players' }, game.players.map((p) => h('li', {},
+            h('span', { class: 'v-avatar' }, p.name.slice(0, 1).toUpperCase()),
+            h('span', { class: 'v-player-name' }, p.name, p.id === me ? ' (you)' : '', p.id === game.host ? h('span', { class: 'v-chip' }, 'Organizer') : null),
+            h('span', { class: `v-chip ${p.ready ? 'v-chip-ready' : 'v-chip-wait'}` }, p.ready ? 'Gift wrapped' : 'Adding a gift'),
+            host && p.id !== me ? confirmButton('v-text-button', 'Remove', `Remove ${p.name}?`, () => act('kick', { player: p.id })) : null))),
+          host ? h('div', { class: 'v-start' },
+            h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: () => act('start') }, 'Start the game'),
+            h('span', { class: 'v-start-note' }, enough ? `${ready} players are ready. Anyone still adding a gift can join in once it has started.` : `It takes ${R.LIMITS.minPlayers} players with a gift to start.`),
+            h('div', { class: 'v-bigview' },
+              h('div', { class: 'v-bigview-text' },
+                h('b', {}, 'On a video call?'),
+                h('span', {}, 'It opens in a new tab. Share that tab so everyone can watch.')),
+              h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'))) : null)),
+      h('div', { class: 'v-side' },
         myGiftCard(mine, true),
         h('div', { class: 'v-card' },
           h('h2', {}, 'The rules'),
           h('ul', { class: 'v-rules' }, ruleLines(game.rules).map((line) => h('li', {}, line))),
           h('div', { class: 'v-row' },
             outLink(game.rules.callLink, 'Join the call', 'button small v-sky'),
-            host ? h('button', { class: 'button small v-ghost', type: 'button', onclick: () => { S.editingRules = true; render(); } }, 'Change the rules') : null))),
-      h('div', { class: 'v-card' },
-        h('h2', {}, `Players (${game.players.length})`),
-        h('ul', { class: 'v-players' }, game.players.map((p) => h('li', {},
-          h('span', { class: 'v-avatar' }, p.name.slice(0, 1).toUpperCase()),
-          h('span', { class: 'v-player-name' }, p.name, p.id === me ? ' (you)' : '', p.id === game.host ? h('span', { class: 'v-chip' }, 'Organizer') : null),
-          h('span', { class: `v-chip ${p.ready ? 'v-chip-ready' : 'v-chip-wait'}` }, p.ready ? 'Gift wrapped' : 'Adding a gift'),
-          host && p.id !== me ? confirmButton('v-text-button', 'Remove', `Remove ${p.name}?`, () => act('kick', { player: p.id })) : null))),
-        host
-          ? [h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: () => act('start') }, 'Start the game'),
-            h('p', { class: 'v-note' }, enough ? `${ready} players are ready. Anyone still adding a gift can join in once it has started.` : `It takes ${R.LIMITS.minPlayers} players with a gift to start.`),
-            h('p', { class: 'v-note' }, h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'), ' in a new tab and share that tab on your call.')]
-          : null)),
+            host ? h('button', { class: 'button small v-ghost', type: 'button', onclick: () => { S.editingRules = true; render(); } }, 'Change the rules') : null)))),
     deviceLink(),
   ];
 }

@@ -31,6 +31,9 @@
 
 .v-columns { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 20px; align-items: start; }
 .v-columns-game { grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.8fr); }
+.v-columns-lobby { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.v-columns-lobby .v-side { gap: 24px; }
+.v-columns-lobby .v-card { padding: 26px 28px; }
 .v-side { display: grid; gap: 20px; }
 .v-narrow { max-width: 520px; margin-left: auto; margin-right: auto; }
 
@@ -109,8 +112,11 @@
 
 .v-steps ol { margin: 0; padding-left: 22px; }
 .v-steps li { margin-bottom: 10px; color: #3A3550; }
-.v-rules { margin: 0 0 14px; padding-left: 20px; color: #3A3550; }
-.v-rules li { margin-bottom: 6px; }
+.v-rules { margin: 0; padding-left: 20px; color: #3A3550; }
+.v-rules li { margin-bottom: 8px; line-height: 1.45; }
+.v-rules li:last-child { margin-bottom: 0; }
+.v-rules + .v-row:empty { display: none; }
+.v-rules + .v-row { margin-top: 20px; }
 
 .v-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--surface-alt); color: var(--ink-muted); font-size: 13px; font-weight: 800; white-space: nowrap; }
 .v-chip-ready { background: color-mix(in srgb, var(--pine) 16%, transparent); color: #127A51; }
@@ -119,12 +125,25 @@
 
 /* Lobby */
 .v-share { text-align: center; }
+.v-share .v-url { margin-bottom: 18px; }
 .v-code { margin: 0; font-family: "Lilita One", sans-serif; font-size: 44px; letter-spacing: 0.08em; line-height: 1.1; }
 .v-url { color: var(--ink-muted); font-weight: 700; word-break: break-all; }
 .v-share .v-row { justify-content: center; }
 .v-players { list-style: none; margin: 0 0 18px; padding: 0; }
 .v-players li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rule); flex-wrap: wrap; }
 .v-players li:first-child { border-top: 0; }
+.v-players:last-child { margin-bottom: 0; }
+/* The organizer's start button, with what it is waiting for and the big view link under it. */
+.v-start { display: grid; gap: 10px; text-align: center; padding-top: 18px; border-top: 1px solid var(--rule); }
+.v-start-note { color: var(--ink-muted); font-size: 15px; line-height: 1.45; }
+.v-start .button + .v-start-note { margin-top: 10px; }
+.v-bigview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-top: 10px; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--sky) 12%, var(--surface)); text-align: left; }
+.v-bigview-text { flex: 1 1 180px; display: grid; gap: 2px; }
+.v-bigview-text span { color: var(--ink-muted); font-size: 15px; line-height: 1.4; }
+.v-bigview .button { flex: none; }
+/* The line under a screen that moves this seat to another device. */
+.v-device { margin-top: 32px; text-align: center; color: var(--ink-muted); font-size: 15px; }
+.v-device .v-text-button { padding: 0; }
 .v-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--sky); color: #fff; font-weight: 900; display: grid; place-items: center; }
 .v-players li:nth-child(4n+2) .v-avatar { background: var(--berry); }
 .v-players li:nth-child(4n+3) .v-avatar { background: var(--pine); }
