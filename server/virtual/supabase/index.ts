@@ -3,7 +3,8 @@
 //
 // It is the same server logic the local test server runs (service.js over rules.js); the only
 // thing of its own is where games are kept: the virtual_games table from schema.sql.
-// Deploy it with copies of ../service.js and ../../../virtual/rules.js beside it.
+// Deploy it with copies of ../service.js, ../../../virtual/rules.js and ../../../virtual/prompts.js
+// beside it.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as rules from './rules.js';

@@ -15,6 +15,7 @@ const S = {
   missing: null,      // a sentence, when the game can't be loaded
   busy: false,
   editingGift: false,
+  editingRules: false, // the organizer changing the rules in the lobby
   playingFor: false,  // the organizer taking the current player's turn
   mounted: null,
 };
@@ -68,16 +69,17 @@ function outLink(url, label, cls = 'v-link') {
   return href ? h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer nofollow' }, label) : null;
 }
 
-// A form's button, which stays off until everything the form needs has been typed.
-function submitButton(cls, label, ...required) {
-  const el = h('button', { class: cls, type: 'submit' }, label);
-  const check = () => { el.disabled = required.some((input) => !input.value.trim()); };
-  for (const input of required) {
-    input.addEventListener('input', check);
-    input.addEventListener('change', check);
+// A form's button is always live. When it's pressed with something missing, the empty fields
+// get a red outline (until they are typed in) and nothing is sent. True when all are filled.
+function filled(...required) {
+  const empty = required.filter((input) => !input.value.trim());
+  for (const input of empty) {
+    input.classList.add('is-missing');
+    input.setAttribute('aria-invalid', 'true');
+    input.addEventListener('input', () => { input.classList.remove('is-missing'); input.removeAttribute('aria-invalid'); }, { once: true });
   }
-  check();
-  return el;
+  empty[0]?.focus();
+  return empty.length === 0;
 }
 
 // A button that asks once more before doing something that can't be taken back.
@@ -206,6 +208,26 @@ function sentence(game, entry) {
   }
 }
 
+const steals = (n) => `${n} ${n === 1 ? 'steal' : 'steals'}`;
+const hasIcebreakers = (rules) => R.questions(rules).length > 0;
+
+// The rules of this game, one sentence each.
+function ruleLines(rules) {
+  const max = rules.maxSteals;
+  const chain = rules.maxChain ?? null;
+  return [
+    'On your turn, open a wrapped gift or steal one that is already open.',
+    rules.stealBack
+      ? 'If yours is stolen you go again, and you can steal it straight back.'
+      : 'If yours is stolen you go again, but you can’t take the same gift straight back.',
+    max === null ? 'Gifts never lock.' : `A gift locks after ${steals(max)}.`,
+    chain === null ? null : `After ${steals(chain)} in a row, the next player has to open a wrapped gift.`,
+    rules.finalSwap ? 'The first player gets one last swap at the end.' : null,
+    hasIcebreakers(rules) ? 'Each player answers an icebreaker question before they pick.' : null,
+    rules.priceLimit ? `Price limit: ${rules.priceLimit}.` : null,
+  ].filter(Boolean);
+}
+
 function stealLabel(game, gift) {
   const max = game.rules.maxSteals;
   if (max !== null && gift.steals >= max) return 'Locked';
@@ -245,6 +267,7 @@ function screenKey() {
   const open = game.phase === 'lobby' || game.phase === 'playing';
   if (!me && open) return 'join';
   if (me && open && (!mine || S.editingGift)) return 'gift';
+  if (game.phase === 'lobby' && S.view.host && S.editingRules) return 'rules';
   if (game.phase === 'lobby') return 'lobby';
   if (game.phase === 'done') return 'recap';
   return 'game';
@@ -259,10 +282,10 @@ function render() {
     document.title = `${myTurn ? 'Your turn! ' : ''}${game.name} | Yoink`;
   }
   // A form someone is typing in is left alone when the game changes underneath it.
-  if ((key === 'join' || key === 'gift' || key === 'landing') && S.mounted === key) return;
+  if (['join', 'gift', 'rules', 'landing'].includes(key) && S.mounted === key) return;
   if (S.mounted !== key) window.scrollTo(0, 0);
   S.mounted = key;
-  const screens = { landing, missing, loading, join: joinScreen, gift: giftScreen, lobby, game: gameScreen, recap, present };
+  const screens = { landing, missing, loading, join: joinScreen, gift: giftScreen, rules: rulesScreen, lobby, game: gameScreen, recap, present };
   app.replaceChildren(...[screens[key]()].flat().filter(Boolean));
 }
 
@@ -277,30 +300,85 @@ function field(label, input, hint) {
   return h('label', { class: 'v-field' }, h('span', { class: 'v-label' }, label), input, hint ? h('span', { class: 'v-hint' }, hint) : null);
 }
 
+function check(input, label, hint) {
+  return h('label', { class: 'v-check' }, input, h('span', {}, label, hint ? h('span', { class: 'v-hint' }, hint) : null));
+}
+
+// The rule choices, used when a game is set up and when the organizer changes them in the lobby.
+// `read()` gives the rules as chosen, or null (with a message) when something is missing.
+function rulesFields(rules = R.DEFAULT_RULES) {
+  const lockAfter = h('select', {},
+    [1, 2, 3, 4, 5].map((n) => h('option', { value: n, selected: n === rules.maxSteals }, steals(n))),
+    h('option', { value: 'none', selected: rules.maxSteals === null }, 'It never locks'));
+  const chain = h('select', {},
+    h('option', { value: 'none', selected: (rules.maxChain ?? null) === null }, 'No limit'),
+    [1, 2, 3, 4, 5].map((n) => h('option', { value: n, selected: n === rules.maxChain }, steals(n))));
+  const finalSwap = h('input', { type: 'checkbox', checked: Boolean(rules.finalSwap) });
+  const stealBack = h('input', { type: 'checkbox', checked: Boolean(rules.stealBack) });
+  const price = h('input', { type: 'text', maxlength: R.LIMITS.priceLimit, placeholder: '$25', autocomplete: 'off', value: rules.priceLimit ?? '' });
+  const call = h('input', { type: 'text', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', maxlength: R.LIMITS.link, placeholder: 'https://zoom.us/j/…', autocomplete: 'off', value: rules.callLink ?? '' });
+
+  const chosen = rules.icebreakers?.packs ?? [];
+  const own = h('textarea', { rows: 3, placeholder: 'What is the best gift you ever got?', autocomplete: 'off' });
+  own.value = (rules.icebreakers?.own ?? []).join('\n');
+  const icebreakers = h('input', { type: 'checkbox', checked: hasIcebreakers(rules) });
+  const packs = R.PACKS.map((pack) => ({ id: pack.id, input: h('input', { type: 'checkbox', checked: chosen.includes(pack.id) }), label: `${pack.name} (${pack.prompts.length})` }));
+  const more = h('div', { class: 'v-more', hidden: !icebreakers.checked },
+    h('span', { class: 'v-label' }, 'Questions to use'),
+    h('div', { class: 'v-packs' }, packs.map((pack) => check(pack.input, pack.label))),
+    field('Your own questions (optional, one per line)', own));
+  icebreakers.addEventListener('change', () => {
+    more.hidden = !icebreakers.checked;
+    // Turning it on with nothing picked starts from two packs, so it works without more taps.
+    if (icebreakers.checked && !packs.some((pack) => pack.input.checked) && !own.value.trim()) {
+      for (const pack of packs.slice(0, 2)) pack.input.checked = true;
+    }
+  });
+
+  return {
+    nodes: [
+      field('A gift locks after', lockAfter, 'Once a gift has been stolen this many times, it stays put.'),
+      field('Steals in a row', chain, 'After this many steals in one turn, the next player has to open a wrapped gift.'),
+      check(finalSwap, 'The first player gets one last swap at the end'),
+      check(stealBack, 'A stolen gift can be stolen straight back'),
+      check(icebreakers, 'Icebreaker questions', 'Each player answers a question out loud before they pick.'),
+      more,
+      field('Price limit (optional)', price),
+      field('Video call link (optional)', call, 'Players get a Join the call button.'),
+    ],
+    read() {
+      const picked = packs.filter((pack) => pack.input.checked).map((pack) => pack.id);
+      const written = own.value.split('\n').map((line) => line.trim()).filter(Boolean);
+      if (icebreakers.checked && !picked.length && !written.length) {
+        toast('Pick some icebreaker questions, write your own, or turn them off.');
+        return null;
+      }
+      return {
+        maxSteals: lockAfter.value === 'none' ? null : Number(lockAfter.value),
+        maxChain: chain.value === 'none' ? null : Number(chain.value),
+        finalSwap: finalSwap.checked,
+        stealBack: stealBack.checked,
+        priceLimit: price.value,
+        callLink: call.value,
+        icebreakers: icebreakers.checked ? { packs: picked, own: written } : { packs: [], own: [] },
+      };
+    },
+  };
+}
+
 function landing() {
-  const name = h('input', { type: 'text', maxlength: R.LIMITS.partyName, placeholder: 'Team holiday party', autocomplete: 'off', required: true });
-  const host = h('input', { type: 'text', maxlength: R.LIMITS.playerName, placeholder: 'Your first name', autocomplete: 'given-name', required: true });
-  const steals = h('select', {},
-    [1, 2, 3, 4, 5].map((n) => h('option', { value: n, selected: n === 3 }, `${n} ${n === 1 ? 'steal' : 'steals'}`)),
-    h('option', { value: 'none' }, 'It never locks'));
-  const finalSwap = h('input', { type: 'checkbox', checked: true });
-  const price = h('input', { type: 'text', maxlength: R.LIMITS.priceLimit, placeholder: '$25', autocomplete: 'off' });
-  const call = h('input', { type: 'text', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', maxlength: R.LIMITS.link, placeholder: 'https://zoom.us/j/…', autocomplete: 'off' });
-  const code = h('input', { type: 'text', maxlength: 60, placeholder: 'Game code or link', autocomplete: 'off', required: true });
+  const name = h('input', { type: 'text', maxlength: R.LIMITS.partyName, placeholder: 'Team holiday party', autocomplete: 'off' });
+  const host = h('input', { type: 'text', maxlength: R.LIMITS.playerName, placeholder: 'Your first name', autocomplete: 'given-name' });
+  const rules = rulesFields();
+  const code = h('input', { type: 'text', maxlength: 60, placeholder: 'Game code or link', autocomplete: 'off' });
 
   async function create(event) {
     event.preventDefault();
+    if (!filled(name, host)) return;
     if (!api.ready) { toast("The game isn't switched on yet. Check back soon."); return; }
-    const out = await act('create', {
-      name: name.value,
-      hostName: host.value,
-      rules: {
-        maxSteals: steals.value === 'none' ? null : Number(steals.value),
-        finalSwap: finalSwap.checked,
-        priceLimit: price.value,
-        callLink: call.value,
-      },
-    });
+    const chosen = rules.read();
+    if (!chosen) return;
+    const out = await act('create', { name: name.value, hostName: host.value, rules: chosen });
     if (!out) return;
     remember(out.code, out.token);
     // Counts that a game was made. Nothing about the game goes with it.
@@ -310,31 +388,30 @@ function landing() {
 
   function join(event) {
     event.preventDefault();
+    if (!filled(code)) return;
     const typed = code.value.trim();
     const fromLink = typed.match(/[?&]g=([A-Za-z0-9]+)/)?.[1];
     const clean = (fromLink ?? typed).toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!clean) { toast('Type the code your organizer sent you.'); return; }
+    if (!clean) { code.value = ''; filled(code); return; }
     location.assign(gameLink(clean));
   }
 
   return [
     hero('Run a virtual white elephant', 'Set up in a minute, share one link, and play on a video call. Everyone opens and steals from their own phone or laptop. Free, with no sign-up.'),
     h('div', { class: 'v-columns' },
-      h('form', { class: 'v-card', onsubmit: create },
+      h('form', { novalidate: true, class: 'v-card', onsubmit: create },
         h('h2', {}, 'Set up your game'),
         field('Party name', name),
         field('Your name', host),
-        field('A gift locks after', steals, 'Once a gift has been stolen this many times, it stays put.'),
-        h('label', { class: 'v-check' }, finalSwap, h('span', {}, 'The first player gets one last swap at the end')),
-        field('Price limit (optional)', price),
-        field('Video call link (optional)', call, 'Players get a Join the call button.'),
-        submitButton('button v-wide', 'Create the game', name, host),
-        h('p', { class: 'v-note' }, 'You get a link to share. Nobody needs an account.')),
+        h('h3', { class: 'v-subhead' }, 'The rules'),
+        rules.nodes,
+        h('button', { class: 'button v-wide', type: 'submit' }, 'Create the game'),
+        h('p', { class: 'v-note' }, 'You get a link to share. Nobody needs an account. The rules can change until the game starts.')),
       h('div', { class: 'v-side' },
-        h('form', { class: 'v-card', onsubmit: join },
+        h('form', { novalidate: true, class: 'v-card', onsubmit: join },
           h('h2', {}, 'Joining a game?'),
           field('Paste the code or link your organizer sent', code),
-          submitButton('button v-wide v-sky', 'Join', code)),
+          h('button', { class: 'button v-wide v-sky', type: 'submit' }, 'Join')),
         h('div', { class: 'v-card v-steps' },
           h('h2', {}, 'How it works'),
           h('ol', {},
@@ -357,9 +434,10 @@ function missing() {
 
 function joinScreen() {
   const { game } = S.view;
-  const name = h('input', { type: 'text', maxlength: R.LIMITS.playerName, placeholder: 'Your first name', autocomplete: 'given-name', required: true });
+  const name = h('input', { type: 'text', maxlength: R.LIMITS.playerName, placeholder: 'Your first name', autocomplete: 'given-name' });
   async function join(event) {
     event.preventDefault();
+    if (!filled(name)) return;
     const out = await api.send('join', { code: S.code, name: name.value }).catch((error) => { toast(error.message); return null; });
     if (!out) return;
     S.token = out.token;
@@ -370,9 +448,9 @@ function joinScreen() {
   const started = game.phase === 'playing';
   return [
     hero(game.name, `${nameOf(game, game.host)} is running a virtual white elephant. ${started ? 'It has started, but you can still get in.' : 'Add your name to join.'}`, true),
-    h('form', { class: 'v-card v-narrow', onsubmit: join },
+    h('form', { novalidate: true, class: 'v-card v-narrow', onsubmit: join },
       field("What's your name?", name),
-      submitButton('button v-wide v-pine', 'Join the game', name),
+      h('button', { class: 'button v-wide v-pine', type: 'submit' }, 'Join the game'),
       h('p', { class: 'v-note' }, `${game.players.length} ${game.players.length === 1 ? 'player' : 'players'} so far${game.rules.priceLimit ? `. Price limit: ${game.rules.priceLimit}` : ''}.`)),
     h('p', { class: 'v-center' }, h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view')),
   ];
@@ -381,7 +459,7 @@ function joinScreen() {
 function giftScreen() {
   const { game, mine } = S.view;
   let wrap = mine?.wrap ?? R.WRAPS[Math.floor(Math.random() * R.WRAPS.length)];
-  const title = h('input', { type: 'text', maxlength: R.LIMITS.giftTitle, placeholder: 'Cozy socks', autocomplete: 'off', required: true, value: mine?.title ?? '' });
+  const title = h('input', { type: 'text', maxlength: R.LIMITS.giftTitle, placeholder: 'Cozy socks', autocomplete: 'off', value: mine?.title ?? '' });
   const link = h('input', { type: 'text', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', maxlength: R.LIMITS.link, placeholder: 'https://…', autocomplete: 'off', value: mine?.link ?? '' });
   const note = h('input', { type: 'text', maxlength: R.LIMITS.giftNote, placeholder: 'Size, flavor, anything worth knowing', autocomplete: 'off', value: mine?.note ?? '' });
   const picker = h('div', { class: 'v-wraps', role: 'radiogroup', 'aria-label': 'Wrapping' });
@@ -393,6 +471,7 @@ function giftScreen() {
 
   async function save(event) {
     event.preventDefault();
+    if (!filled(title)) return;
     const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap } });
     if (!out) return;
     S.editingGift = false;
@@ -402,14 +481,34 @@ function giftScreen() {
 
   return [
     hero(mine ? 'Change your gift' : 'Add your gift', 'This is the gift you are giving. It stays wrapped until someone opens it, and nobody sees who brought it until the end.', true),
-    h('form', { class: 'v-card v-narrow', onsubmit: save },
+    h('form', { novalidate: true, class: 'v-card v-narrow', onsubmit: save },
       field('What is it?', title),
       field('Link to it (optional)', link, 'A shop page, so whoever wins it can see it.'),
       field('Note (optional)', note),
       h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Wrap it'), picker),
       game.rules.priceLimit ? h('p', { class: 'v-note' }, `Price limit: ${game.rules.priceLimit}`) : null,
-      submitButton('button v-wide v-pine', mine ? 'Save' : 'Wrap it up', title),
+      h('button', { class: 'button v-wide v-pine', type: 'submit' }, mine ? 'Save' : 'Wrap it up'),
       mine ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = false; S.mounted = null; render(); } }, 'Cancel') : null),
+  ];
+}
+
+// The organizer changing the rules before the game starts.
+function rulesScreen() {
+  const { game } = S.view;
+  const rules = rulesFields(game.rules);
+  const close = () => { S.editingRules = false; S.mounted = null; render(); };
+  async function save(event) {
+    event.preventDefault();
+    const chosen = rules.read();
+    if (!chosen) return;
+    if (await act('rules', { rules: chosen })) close();
+  }
+  return [
+    hero('Change the rules', 'They can change until you start the game. Everyone sees the new rules right away.', true),
+    h('form', { novalidate: true, class: 'v-card v-narrow', onsubmit: save },
+      rules.nodes,
+      h('button', { class: 'button v-wide v-pine', type: 'submit' }, 'Save the rules'),
+      h('button', { class: 'v-text-button', type: 'button', onclick: close }, 'Cancel')),
   ];
 }
 
@@ -443,7 +542,6 @@ function lobby() {
   const { game, me, host, mine } = S.view;
   const ready = game.players.filter((p) => p.ready).length;
   const enough = ready >= R.LIMITS.minPlayers;
-  const max = game.rules.maxSteals;
   return [
     hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
     h('div', { class: 'v-columns' },
@@ -452,13 +550,10 @@ function lobby() {
         myGiftCard(mine, true),
         h('div', { class: 'v-card' },
           h('h2', {}, 'The rules'),
-          h('ul', { class: 'v-rules' },
-            h('li', {}, 'On your turn, open a wrapped gift or steal one that is already open.'),
-            h('li', {}, 'If yours is stolen you go again, but you can’t take the same gift straight back.'),
-            h('li', {}, max === null ? 'Gifts never lock.' : `A gift locks after ${max} ${max === 1 ? 'steal' : 'steals'}.`),
-            game.rules.finalSwap ? h('li', {}, 'The first player gets one last swap at the end.') : null,
-            game.rules.priceLimit ? h('li', {}, `Price limit: ${game.rules.priceLimit}.`) : null),
-          outLink(game.rules.callLink, 'Join the call', 'button small v-sky'))),
+          h('ul', { class: 'v-rules' }, ruleLines(game.rules).map((line) => h('li', {}, line))),
+          h('div', { class: 'v-row' },
+            outLink(game.rules.callLink, 'Join the call', 'button small v-sky'),
+            host ? h('button', { class: 'button small v-ghost', type: 'button', onclick: () => { S.editingRules = true; render(); } }, 'Change the rules') : null))),
       h('div', { class: 'v-card' },
         h('h2', {}, `Players (${game.players.length})`),
         h('ul', { class: 'v-players' }, game.players.map((p) => h('li', {},
@@ -505,14 +600,28 @@ function turnBanner(game, me) {
       ? ['Your final swap', 'Swap your gift for any gift that isn’t locked, or keep what you have.']
       : [`${nameOf(game, up)}'s final swap`, `${nameOf(game, up)} went first, so they get one last swap.`];
   }
+  // After the last steal a turn allows, whoever is up can only open.
+  const mustOpen = R.outOfSteals(game);
   if (up === me) {
-    return stolenFrom
-      ? ['Your gift was stolen!', `${nameOf(game, last.by)} took it. Open a wrapped gift or steal a different one.`]
-      : ['Your turn', 'Open a wrapped gift or steal one that is already open.'];
+    if (!stolenFrom) return ['Your turn', 'Open a wrapped gift or steal one that is already open.'];
+    const next = mustOpen ? 'That was the last steal this turn, so open a wrapped gift.'
+      : game.rules.stealBack ? 'Open a wrapped gift, steal a different one, or steal it back.'
+        : 'Open a wrapped gift or steal a different one.';
+    return ['Your gift was stolen!', `${nameOf(game, last.by)} took it. ${next}`];
   }
   return stolenFrom
-    ? [`${nameOf(game, up)} goes again`, `${nameOf(game, last.by)} stole their gift.`]
+    ? [`${nameOf(game, up)} goes again`, `${last.by === me ? 'You' : nameOf(game, last.by)} stole their gift.${mustOpen ? ' That was the last steal this turn, so they open a wrapped one.' : ''}`]
     : [`${nameOf(game, up)}'s turn`, 'They are choosing a gift to open or steal.'];
+}
+
+// The question for whoever is up, on their own screen and on everyone else's.
+function promptCard(game, me) {
+  if (!game.prompt) return null;
+  const mine = game.current === me;
+  return h('div', { class: 'v-prompt' },
+    h('span', { class: 'v-eyebrow' }, mine ? 'Your icebreaker' : `${nameOf(game, game.current)}'s icebreaker`),
+    h('p', { class: 'v-prompt-q' }, game.prompt),
+    h('p', { class: 'v-muted v-small' }, mine ? 'Say your answer on the call before you pick.' : 'They answer on the call before they pick.'));
 }
 
 function giftBoard(game, options, actor, mineId) {
@@ -565,6 +674,7 @@ function gameScreen() {
       h('p', { class: 'v-eyebrow' }, game.name),
       h('h1', {}, headline),
       h('p', { class: 'v-lede' }, detail),
+      promptCard(game, me),
       actor && actor !== me ? h('p', { class: 'v-chip v-chip-wait' }, `You are playing for ${nameOf(game, actor)}`) : null,
       options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: sendKeep }, actor === me ? 'Keep my gift' : 'Keep their gift') : null,
       outLink(game.rules.callLink, 'Join the call', 'v-link')),
@@ -635,6 +745,7 @@ function present() {
     h('p', { class: 'v-eyebrow' }, game.name),
     h('h1', {}, headline),
     h('p', { class: 'v-lede' }, detail),
+    promptCard(game, null),
     h('div', { class: 'v-columns v-columns-game' },
       h('div', {}, giftBoard(game, none, null, null)),
       h('aside', { class: 'v-side' },

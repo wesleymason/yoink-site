@@ -32,11 +32,23 @@
 .v-field { display: block; margin-bottom: 16px; }
 .v-label { display: block; margin-bottom: 6px; font-weight: 800; }
 .v-hint { display: block; margin-top: 6px; color: var(--ink-muted); font-size: 14px; }
-.virtual input[type="text"], .virtual select {
+.virtual input[type="text"], .virtual select, .virtual textarea {
   width: 100%; font: inherit; font-size: 17px; font-weight: 700; color: var(--ink);
   padding: 13px 15px; border-radius: 14px; border: 1px solid var(--rule); background: var(--bg);
 }
-.virtual input:focus, .virtual select:focus { outline: 2px solid var(--sky); border-color: transparent; }
+.virtual input:focus, .virtual select:focus, .virtual textarea:focus { outline: 2px solid var(--sky); border-color: transparent; }
+/* A field that was left empty when the form's button was pressed. */
+.virtual .is-missing, .virtual .is-missing:focus { outline: 2px solid var(--berry); border-color: transparent; }
+.virtual textarea { display: block; resize: vertical; min-height: 92px; line-height: 1.4; }
+.virtual input::placeholder, .virtual textarea::placeholder { color: var(--ink-muted); opacity: 0.7; }
+.v-subhead { margin: 22px 0 14px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 17px; font-weight: 900; }
+/* What a ticked choice opens up: set in, under the tick it belongs to. */
+.v-more { margin: -4px 0 16px 32px; padding: 14px 16px 2px; border-radius: 16px; background: var(--bg); border: 1px solid var(--rule); }
+.v-more[hidden] { display: none; }
+.v-more .v-check { margin-bottom: 10px; font-weight: 700; }
+.v-more .v-check input, .v-more textarea { background-color: var(--surface); }
+.v-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); column-gap: 12px; margin-bottom: 6px; }
+.v-check .v-hint { font-weight: 600; margin-top: 2px; }
 /* The browser's own dropdown arrow sits against the edge, so the page draws its own. */
 .virtual select {
   appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 48px;
@@ -127,6 +139,11 @@
 .v-turn h1 { font-size: clamp(30px, 5vw, 44px); }
 .v-turn .v-lede { margin-bottom: 10px; }
 .v-turn .button { margin: 6px 0 10px; }
+/* The icebreaker question for whoever is up. */
+.v-prompt { max-width: 560px; margin: 6px auto 14px; padding: 16px 20px 14px; border-radius: 20px; background: color-mix(in srgb, var(--gold) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); }
+.v-prompt .v-eyebrow { color: #8A6100; }
+.v-prompt-q { margin: 0 0 6px; font-size: clamp(20px, 3.4vw, 26px); font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+.v-prompt p:last-child { margin: 0; }
 .v-board { margin-bottom: 24px; }
 .v-wrapped { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px; }
 .v-wrapped-gift { position: relative; display: grid; justify-items: center; gap: 4px; padding: 12px 8px 10px; border-radius: 18px; background: var(--surface); border: 1px solid var(--rule); font: inherit; min-height: 112px; }
@@ -179,6 +196,10 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 .v-present h1 { font-size: clamp(44px, 6vw, 76px); }
 .v-present .v-lede { font-size: 24px; margin-bottom: 24px; }
 .v-present .v-columns { text-align: left; }
+.v-present .v-prompt { max-width: 860px; margin-bottom: 26px; padding: 22px 28px 20px; }
+.v-present .v-prompt .v-eyebrow { font-size: 18px; }
+.v-present .v-prompt-q { font-size: clamp(28px, 3.6vw, 44px); }
+.v-present .v-prompt .v-small { font-size: 18px; }
 .v-present-join { font-size: 24px; color: var(--ink-muted); margin-bottom: 4px; }
 .v-code-big { font-size: clamp(64px, 11vw, 132px); margin-bottom: 20px; }
 .v-present-players { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
@@ -192,6 +213,7 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
   .v-header-tag { display: none; }
   .v-gift { flex-wrap: wrap; }
   .v-gift .button { width: 100%; }
+  .v-more { margin-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

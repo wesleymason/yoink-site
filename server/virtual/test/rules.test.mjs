@@ -269,3 +269,124 @@ test('server: a removed player loses their seat', async () => {
   assert.equal(gone.me, null);
   assert.equal(gone.game.players.length, 2);
 });
+
+// ---------- house rules ----------
+
+test('with steal-backs on, you can take your gift straight back', () => {
+  const t = table({ stealBack: true });
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'steal', gift: t.gb });
+  assert.ok(R.legal(s, t.a).steal.includes(t.gb));
+  s = R.move(s, t.a, { type: 'steal', gift: t.gb });
+  assert.equal(s.current, t.b);
+  assert.equal(R.gift(s, t.gb).steals, 2);
+});
+
+test('after the set number of steals in a row, the next player has to open', () => {
+  const t = table({ maxChain: 2 });
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'open', gift: t.ga });
+  s = R.move(s, t.c, { type: 'steal', gift: t.gb });   // Cy takes Ana's
+  assert.ok(R.legal(s, t.a).steal.length > 0);
+  s = R.move(s, t.a, { type: 'steal', gift: t.ga });   // Ana takes Ben's: two in a row
+  assert.equal(s.current, t.b);
+  assert.ok(R.outOfSteals(s));
+  assert.deepEqual(R.legal(s, t.b).steal, []);
+  assert.throws(() => R.move(s, t.b, { type: 'steal', gift: t.gb }), /can't be stolen/);
+  assert.ok(R.legal(s, t.b).open.length > 0);
+  // Opening ends the run, so the next player may steal again.
+  s = R.move(s, t.b, { type: 'open', gift: t.gd });
+  assert.equal(s.current, t.d);
+  assert.ok(!R.outOfSteals(s));
+  assert.ok(R.legal(s, t.d).steal.length > 0);
+});
+
+test('undo puts the run of steals back too', () => {
+  const t = table({ maxChain: 1 });
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  const before = R.snapshot(s);
+  s = R.move(s, t.b, { type: 'steal', gift: t.gb });
+  assert.ok(R.outOfSteals(s));
+  s = R.restore(s, before);
+  assert.ok(!R.outOfSteals(s));
+  assert.ok(R.legal(s, t.b).steal.includes(t.gb));
+});
+
+test('the limit on steals in a row is checked', () => {
+  assert.throws(() => R.cleanRules({ maxChain: 9 }), /Steals in a row/);
+  assert.equal(R.cleanRules({ maxChain: '3' }).maxChain, 3);
+  assert.equal(R.cleanRules({}).maxChain, null);
+  assert.equal(R.cleanRules({}).stealBack, false);
+});
+
+// ---------- icebreakers ----------
+
+test('icebreaker choices are tidied', () => {
+  const rules = R.cleanRules({ icebreakers: { packs: ['work', 'made-up', 'gifts'], own: 'One?\n\n  Two?  \nOne?' } });
+  assert.deepEqual(rules.icebreakers, { packs: ['gifts', 'work'], own: ['One?', 'Two?'] });
+  assert.deepEqual(R.cleanRules({}).icebreakers, { packs: [], own: [] });
+  assert.throws(() => R.cleanRules({ icebreakers: { own: Array.from({ length: 31 }, (_, i) => `Question ${i}?`) } }), /at most/);
+  assert.throws(() => R.cleanRules({ icebreakers: { own: ['x'.repeat(141)] } }), /too long/);
+});
+
+test('every pack has questions, with no repeats anywhere', () => {
+  const all = R.PACKS.flatMap((pack) => pack.prompts);
+  assert.ok(R.PACKS.every((pack) => pack.id && pack.name && pack.prompts.length >= 10));
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(all.every((q) => q.length <= R.LIMITS.prompt && !/[–—]/.test(q)));
+});
+
+test('each player in the order gets one question, and the rest stay hidden', () => {
+  const t = table({ icebreakers: { own: ['One?', 'Two?'] } });
+  let s = t.state;
+  assert.equal(R.publicView(s).prompt, 'One?');
+  assert.equal(R.publicView(s).deck, undefined);
+  s = R.move(s, t.a, { type: 'open', gift: t.gb });
+  assert.equal(R.publicView(s).prompt, 'Two?');
+  // Ben steals, so Ana picks again: she has answered hers, and gets no new one.
+  s = R.move(s, t.b, { type: 'steal', gift: t.gb });
+  assert.equal(R.publicView(s).prompt, null);
+  // More players than questions: it goes round again.
+  s = R.move(s, t.a, { type: 'open', gift: t.gc });
+  assert.equal(s.current, t.c);
+  assert.equal(R.publicView(s).prompt, 'One?');
+});
+
+test('a pack deals its own questions, and no icebreakers means no question', () => {
+  const t = table({ icebreakers: { packs: ['gifts'] } });
+  assert.equal(R.publicView(t.state).prompt, R.PACKS.find((pack) => pack.id === 'gifts').prompts[0]);
+  assert.equal(R.publicView(table().state).prompt, null);
+});
+
+test('rules can change in the lobby and not after', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Ana' });
+  state = R.setRules(state, { stealBack: true, maxChain: 3, icebreakers: { packs: ['takes'] } });
+  assert.equal(state.rules.stealBack, true);
+  assert.equal(state.rules.maxChain, 3);
+  assert.equal(state.rules.maxSteals, 3);
+  assert.deepEqual(state.rules.icebreakers.packs, ['takes']);
+  assert.throws(() => R.setRules(table().state, { stealBack: true }), /once the game starts/);
+});
+
+test('a game made before these rules existed still plays', () => {
+  const t = table();
+  const old = JSON.parse(JSON.stringify(t.state));
+  delete old.chain; delete old.deck;
+  delete old.rules.maxChain; delete old.rules.stealBack; delete old.rules.icebreakers;
+  let s = R.move(old, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'steal', gift: t.gb });
+  assert.ok(!R.legal(s, t.a).steal.includes(t.gb));
+  assert.equal(R.publicView(s).prompt, null);
+  assert.equal(R.restore(s, { phase: 'playing', round: 1, current: t.b, blocked: null, log: 2, gifts: [] }).chain, 0);
+});
+
+test('server: the organizer changes the rules, a player cannot', async () => {
+  const { call } = await served();
+  const made = await call({ action: 'create', name: 'Swap', hostName: 'Ana' });
+  const ben = await call({ action: 'join', code: made.code, name: 'Ben' });
+  const refused = await call({ action: 'rules', code: made.code, token: ben.token, rules: { stealBack: true } });
+  assert.match(refused.error, /Only the organizer/);
+  const changed = await call({ action: 'rules', code: made.code, token: made.token, rules: { stealBack: true, icebreakers: { own: 'Best gift?' } } });
+  assert.equal(changed.game.rules.stealBack, true);
+  assert.deepEqual(changed.game.rules.icebreakers.own, ['Best gift?']);
+});

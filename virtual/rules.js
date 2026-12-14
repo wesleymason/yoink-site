@@ -2,6 +2,10 @@
 // The browser uses this file to know which buttons to offer; the server uses the same file to
 // decide whether a move is allowed, so the two can't disagree.
 
+import { PACKS } from './prompts.js';
+
+export { PACKS };
+
 export const LIMITS = {
   minPlayers: 3,
   maxPlayers: 60,
@@ -11,6 +15,8 @@ export const LIMITS = {
   giftNote: 140,
   link: 500,
   priceLimit: 20,
+  ownPrompts: 30,
+  prompt: 140,
 };
 
 export const WRAPS = [
@@ -18,7 +24,14 @@ export const WRAPS = [
   'berry-bag', 'sky-bag', 'pine-bag', 'sun-bag', 'plum-bag',
 ];
 
-export const DEFAULT_RULES = { maxSteals: 3, finalSwap: true, priceLimit: '', callLink: '' };
+// maxSteals: steals before a gift locks (null = never). maxChain: steals in a row before the
+// next player has to open a wrapped gift (null = no limit). stealBack: whether a player can take
+// their gift straight back from whoever just stole it. icebreakers: the question packs in play
+// and the organizer's own questions; with neither, there are no questions.
+export const DEFAULT_RULES = {
+  maxSteals: 3, maxChain: null, stealBack: false, finalSwap: true, priceLimit: '', callLink: '',
+  icebreakers: { packs: [], own: [] },
+};
 
 export class RuleError extends Error {
   constructor(message) {
@@ -48,15 +61,34 @@ function link(value, what) {
   return url.href;
 }
 
+function cleanIcebreakers(input) {
+  const packs = Array.isArray(input?.packs) ? input.packs : [];
+  const own = Array.isArray(input?.own) ? input.own : String(input?.own ?? '').split('\n');
+  const questions = [...new Set(own.map((line) => text(line, LIMITS.prompt, 'An icebreaker question')).filter(Boolean))];
+  if (questions.length > LIMITS.ownPrompts) fail(`That's a lot of your own questions (${LIMITS.ownPrompts} at most).`);
+  return { packs: PACKS.map((pack) => pack.id).filter((id) => packs.includes(id)), own: questions };
+}
+
 export function cleanRules(input = {}) {
-  let maxSteals = input.maxSteals === null ? null : Number(input.maxSteals ?? DEFAULT_RULES.maxSteals);
+  const maxSteals = input.maxSteals === null ? null : Number(input.maxSteals ?? DEFAULT_RULES.maxSteals);
   if (maxSteals !== null && (!Number.isInteger(maxSteals) || maxSteals < 1 || maxSteals > 5)) fail('Steals before a gift locks has to be 1 to 5, or unlimited.');
+  const maxChain = input.maxChain === null || input.maxChain === undefined ? null : Number(input.maxChain);
+  if (maxChain !== null && (!Number.isInteger(maxChain) || maxChain < 1 || maxChain > 5)) fail('Steals in a row has to be 1 to 5, or no limit.');
   return {
     maxSteals,
+    maxChain,
+    stealBack: Boolean(input.stealBack),
     finalSwap: input.finalSwap === undefined ? DEFAULT_RULES.finalSwap : Boolean(input.finalSwap),
     priceLimit: text(input.priceLimit, LIMITS.priceLimit, 'The price limit'),
     callLink: link(input.callLink, 'The video call link'),
+    icebreakers: cleanIcebreakers(input.icebreakers),
   };
+}
+
+// Every question the rules put in play.
+export function questions(rules) {
+  const chosen = rules?.icebreakers?.packs ?? [];
+  return [...PACKS.filter((pack) => chosen.includes(pack.id)).flatMap((pack) => pack.prompts), ...(rules?.icebreakers?.own ?? [])];
 }
 
 export function newGame({ name, hostName, rules } = {}) {
@@ -71,6 +103,8 @@ export function newGame({ name, hostName, rules } = {}) {
     round: 0,
     current: null,
     blocked: null,
+    chain: 0,
+    deck: [],
     log: [],
     seq: 0,
   };
@@ -97,6 +131,21 @@ export function giftHeldBy(state, playerId) {
 
 export function isLocked(state, g) {
   return state.rules.maxSteals !== null && g.steals >= state.rules.maxSteals;
+}
+
+// True once this turn has used up its steals in a row, so the player who is up has to open.
+// (A game made before this rule existed has neither field, and is never out of steals.)
+export function outOfSteals(state) {
+  const cap = state.rules.maxChain ?? null;
+  return cap !== null && (state.chain ?? 0) >= cap;
+}
+
+// The question for the player whose turn in the order it is. It stays with them: someone who is
+// stolen from and picks again in the same round doesn't get another.
+export function promptNow(state) {
+  if (state.phase !== 'playing' || !state.deck?.length) return null;
+  if (state.current !== state.order[state.round] || (state.chain ?? 0) > 0) return null;
+  return state.deck[state.round % state.deck.length];
 }
 
 export function addPlayer(input, name) {
@@ -175,6 +224,10 @@ export function start(input, shuffle = shuffled) {
   state.round = 0;
   state.current = state.order[0];
   state.blocked = null;
+  state.chain = 0;
+  // One question a player, dealt now so everyone sees the same one. A game can't outgrow the
+  // deck: with more players than questions it goes round again.
+  state.deck = shuffle(questions(state.rules)).slice(0, LIMITS.maxPlayers);
   state.phase = 'playing';
   state.log.push({ t: 'start' });
   return state;
@@ -202,7 +255,7 @@ export function legal(state, playerId, myGiftId = null) {
     return {
       // Your own gift is only on offer when it's the last one wrapped.
       open: (others.length ? others : wrapped).map((g) => g.id),
-      steal: takeable.filter((g) => g.id !== state.blocked).map((g) => g.id),
+      steal: outOfSteals(state) ? [] : takeable.filter((g) => g.id !== state.blocked).map((g) => g.id),
       swap: [],
       keep: false,
     };
@@ -230,6 +283,7 @@ export function move(input, playerId, action = {}) {
     state.log.push({ t: 'open', by: playerId, gift: target.id });
     state.round += 1;
     state.blocked = null;
+    state.chain = 0;
     if (state.round < state.order.length) {
       state.current = state.order[state.round];
     } else {
@@ -244,9 +298,11 @@ export function move(input, playerId, action = {}) {
     target.holder = playerId;
     target.steals += 1;
     state.log.push({ t: 'steal', by: playerId, gift: target.id, from });
-    // The player who lost it goes next, and can't take the same gift straight back.
+    // The player who lost it goes next. Unless the rules allow it, they can't take the same
+    // gift straight back.
     state.current = from;
-    state.blocked = target.id;
+    state.blocked = state.rules.stealBack ? null : target.id;
+    state.chain = (state.chain ?? 0) + 1;
     return state;
   }
 
@@ -276,6 +332,7 @@ function finishRounds(state) {
   const first = state.order[0];
   state.current = first;
   state.blocked = null;
+  state.chain = 0;
   state.phase = 'finalSwap';
   const worthAsking = state.rules.finalSwap && legal(state, first).swap.length > 0;
   if (!worthAsking) finish(state);
@@ -285,6 +342,7 @@ function finish(state) {
   state.phase = 'done';
   state.current = null;
   state.blocked = null;
+  state.chain = 0;
   state.log.push({ t: 'end' });
 }
 
@@ -304,6 +362,7 @@ export function snapshot(state) {
     round: state.round,
     current: state.current,
     blocked: state.blocked,
+    chain: state.chain ?? 0,
     log: state.log.length,
     gifts: state.gifts.map((g) => ({ id: g.id, opened: g.opened, holder: g.holder, steals: g.steals })),
   };
@@ -315,6 +374,7 @@ export function restore(input, snap) {
   state.round = snap.round;
   state.current = snap.current;
   state.blocked = snap.blocked;
+  state.chain = snap.chain ?? 0;
   for (const was of snap.gifts) {
     const g = gift(state, was.id);
     if (g) Object.assign(g, { opened: was.opened, holder: was.holder, steals: was.steals });
@@ -338,6 +398,9 @@ export function publicView(state) {
     round: state.round,
     current: state.current,
     blocked: state.blocked,
+    chain: state.chain ?? 0,
+    // Only the question in play goes out, never the rest of the deck.
+    prompt: promptNow(state),
     gifts: state.gifts.map((g) => (g.opened
       ? {
         id: g.id, wrap: g.wrap, opened: true, title: g.title, link: g.link, note: g.note,
