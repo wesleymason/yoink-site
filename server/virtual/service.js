@@ -1,0 +1,174 @@
+// Everything the virtual game's server does, apart from where the data is kept. The Supabase
+// function and the local test server both run this file; each hands in its own `store`.
+//
+// store.insert({ code, state, pub, seat })                      -> false when the code is taken
+// store.load(code)                                              -> { version, state, history, seats } or null
+// store.save(code, version, { state, pub, history, addSeat, dropSeat }) -> false when someone else saved first
+
+const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const UNDO_DEPTH = 20;
+
+export function createService({ rules: R, store }) {
+  const fail = (message) => { throw new R.RuleError(message); };
+
+  function randomCode() {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    return [...bytes].map((b) => CODE_LETTERS[b % CODE_LETTERS.length]).join('');
+  }
+
+  function randomToken() {
+    return [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function hash(token) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(token ?? '')));
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  const cleanCode = (code) => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+
+  function view(version, state, me) {
+    return {
+      v: version,
+      game: R.publicView(state),
+      me,
+      host: Boolean(me) && me === state.host,
+      mine: me ? R.giftFrom(state, me) : null,
+    };
+  }
+
+  async function seatFor(row, token) {
+    if (!token) return null;
+    const tokenHash = await hash(token);
+    return row.seats.find((s) => s.hash === tokenHash)?.player ?? null;
+  }
+
+  // Load, change, save. If two people act in the same instant the second save is refused, and
+  // the change is tried again on top of the first.
+  async function change(code, token, apply) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const row = await store.load(cleanCode(code)) ?? fail("That game doesn't exist. Check the link or code.");
+      const me = await seatFor(row, token);
+      const out = await apply(row.state, me, row);
+      const saved = await store.save(cleanCode(code), row.version, {
+        state: out.state,
+        pub: R.publicView(out.state),
+        history: (out.history ?? row.history).slice(-UNDO_DEPTH),
+        addSeat: out.addSeat ?? null,
+        dropSeat: out.dropSeat ?? null,
+      });
+      if (saved) return { ...view(row.version + 1, out.state, out.me ?? me), ...(out.extra ?? {}) };
+    }
+    return fail('Too much happening at once. Try that again.');
+  }
+
+  const needSeat = (me) => me ?? fail("This device isn't in the game. Join with your name first.");
+  const needHost = (state, me) => (needSeat(me) === state.host ? me : fail('Only the organizer can do that.'));
+  // The organizer can act for another player, for someone who stepped away from the call.
+  const actor = (state, me, as) => (as && as !== me ? (needHost(state, me), as) : needSeat(me));
+
+  const actions = {
+    async create(body) {
+      const state = R.newGame({ name: body.name, hostName: body.hostName, rules: body.rules });
+      const token = randomToken();
+      const seat = { player: state.host, hash: await hash(token) };
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const code = randomCode();
+        if (await store.insert({ code, state, pub: R.publicView(state), seat })) {
+          return { ...view(1, state, state.host), code, token };
+        }
+      }
+      return fail("Couldn't set up the game. Try again.");
+    },
+
+    async view(body) {
+      const row = await store.load(cleanCode(body.code)) ?? fail("That game doesn't exist. Check the link or code.");
+      if (Number(body.known) === row.version) return { v: row.version };
+      return view(row.version, row.state, await seatFor(row, body.token));
+    },
+
+    async join(body) {
+      const token = randomToken();
+      const tokenHash = await hash(token);
+      return change(body.code, null, (state) => {
+        const { state: next, id } = R.addPlayer(state, body.name);
+        return { state: next, me: id, addSeat: { player: id, hash: tokenHash }, extra: { token } };
+      });
+    },
+
+    rename: (body) => change(body.code, body.token, (state, me) => ({ state: R.renamePlayer(state, needSeat(me), body.name) })),
+
+    gift: (body) => change(body.code, body.token, (state, me) => ({ state: R.setGift(state, actor(state, me, body.as), body.gift) })),
+
+    rules: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.setRules(state, body.rules) };
+    }),
+
+    kick: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.removePlayer(state, body.player), dropSeat: body.player };
+    }),
+
+    start: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.start(state), history: [] };
+    }),
+
+    move: (body) => change(body.code, body.token, (state, me, row) => ({
+      state: R.move(state, actor(state, me, body.as), { type: body.type, gift: body.gift }),
+      history: [...row.history, R.snapshot(state)],
+    })),
+
+    end: (body) => change(body.code, body.token, (state, me, row) => {
+      needHost(state, me);
+      return { state: R.end(state), history: [...row.history, R.snapshot(state)] };
+    }),
+
+    undo: (body) => change(body.code, body.token, (state, me, row) => {
+      needHost(state, me);
+      if (!row.history.length) fail("There's nothing to undo.");
+      return { state: R.restore(state, row.history[row.history.length - 1]), history: row.history.slice(0, -1) };
+    }),
+  };
+
+  return {
+    // Returns { status, body }. A broken rule is a 400 with a sentence a player can read.
+    async handle(body) {
+      const action = actions[body?.action];
+      if (!action) return { status: 400, body: { error: "That isn't something this server does." } };
+      try {
+        return { status: 200, body: await action(body) };
+      } catch (error) {
+        if (error?.name === 'RuleError') return { status: 400, body: { error: error.message } };
+        throw error;
+      }
+    },
+  };
+}
+
+// A store that lives in memory, for the local test server and the tests.
+export function memoryStore() {
+  const games = new Map();
+  return {
+    games,
+    async insert({ code, state, pub, seat }) {
+      if (games.has(code)) return false;
+      games.set(code, { version: 1, state, pub, history: [], seats: [seat] });
+      return true;
+    },
+    async load(code) {
+      const row = games.get(code);
+      return row ? JSON.parse(JSON.stringify(row)) : null;
+    },
+    async save(code, version, { state, pub, history, addSeat, dropSeat }) {
+      const row = games.get(code);
+      if (!row || row.version !== version) return false;
+      let seats = row.seats;
+      if (dropSeat) seats = seats.filter((s) => s.player !== dropSeat);
+      if (addSeat) seats = [...seats, addSeat];
+      games.set(code, { version: version + 1, state, pub, history, seats });
+      return true;
+    },
+  };
+}

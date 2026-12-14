@@ -1,0 +1,271 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../../../virtual/rules.js';
+import { createService, memoryStore } from '../service.js';
+
+const inOrder = (list) => [...list];
+
+// A started game: Ana (organizer), Ben, Cy and Di, each with a gift, playing in that order.
+function table(rules = {}, names = ['Ana', 'Ben', 'Cy', 'Di']) {
+  let state = R.newGame({ name: 'Team swap', hostName: names[0], rules });
+  for (const name of names.slice(1)) state = R.addPlayer(state, name).state;
+  for (const p of state.players) state = R.setGift(state, p.id, { title: `${p.name}'s gift`, wrap: 'sky-box' });
+  state = R.start(state, inOrder);
+  const [a, b, c, d] = state.players.map((p) => p.id);
+  const giftOf = (id) => R.giftFrom(state, id).id;
+  return { state, a, b, c, d, ga: giftOf(a), gb: giftOf(b), gc: giftOf(c), gd: d ? giftOf(d) : null };
+}
+
+test('a game needs three players with a gift', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Ana' });
+  state = R.addPlayer(state, 'Ben').state;
+  state = R.addPlayer(state, 'Cy').state;
+  state = R.setGift(state, 'p1', { title: 'Mug' });
+  state = R.setGift(state, 'p2', { title: 'Socks' });
+  assert.throws(() => R.start(state), /at least 3/);
+  state = R.setGift(state, 'p3', { title: 'Candle' });
+  assert.equal(R.start(state, inOrder).current, 'p1');
+});
+
+test('opening passes the turn down the order', () => {
+  const t = table();
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  assert.equal(s.current, t.b);
+  assert.equal(R.giftHeldBy(s, t.a).id, t.gb);
+});
+
+test("you can't open the gift you brought while another is wrapped", () => {
+  const t = table();
+  assert.ok(!R.legal(t.state, t.a).open.includes(t.ga));
+  assert.throws(() => R.move(t.state, t.a, { type: 'open', gift: t.ga }), /brought. Pick another/);
+});
+
+test('your own gift is on offer when it is the last one wrapped', () => {
+  const t = table({}, ['Ana', 'Ben', 'Cy']);
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'open', gift: t.ga });
+  assert.deepEqual(R.legal(s, t.c).open, [t.gc]);
+});
+
+test('whoever is stolen from goes next and cannot take it straight back', () => {
+  const t = table();
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'steal', gift: t.gb });
+  assert.equal(s.current, t.a);
+  assert.ok(!R.legal(s, t.a).steal.includes(t.gb));
+  assert.throws(() => R.move(s, t.a, { type: 'steal', gift: t.gb }), /can't be stolen/);
+  // Ana opens another, and the turn goes on to the third player, not back to Ben.
+  s = R.move(s, t.a, { type: 'open', gift: t.gc });
+  assert.equal(s.current, t.c);
+});
+
+test('a gift locks after the set number of steals', () => {
+  const t = table({ maxSteals: 1 });
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'steal', gift: t.gb });
+  s = R.move(s, t.a, { type: 'open', gift: t.gc });
+  assert.ok(R.isLocked(s, R.gift(s, t.gb)));
+  assert.ok(!R.legal(s, t.c).steal.includes(t.gb));
+  assert.ok(R.legal(s, t.c).steal.includes(t.gc));
+});
+
+test('unlimited steals never lock', () => {
+  const t = table({ maxSteals: null });
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  for (let i = 0; i < 6; i += 1) {
+    s = R.move(s, s.current, { type: 'steal', gift: t.gb === s.blocked ? null : t.gb });
+    s = R.move(s, s.current, { type: 'open', gift: R.legal(s, s.current).open[0] });
+    if (s.phase !== 'playing') break;
+  }
+  assert.ok(!R.isLocked(s, R.gift(s, t.gb)));
+});
+
+test("it isn't your move when it isn't your turn", () => {
+  const t = table();
+  assert.throws(() => R.move(t.state, t.b, { type: 'open', gift: t.ga }), /turn/);
+  assert.deepEqual(R.legal(t.state, t.b), { open: [], steal: [], swap: [], keep: false });
+});
+
+function playOut(t) {
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  s = R.move(s, t.b, { type: 'open', gift: t.gc });
+  s = R.move(s, t.c, { type: 'open', gift: t.gd });
+  return R.move(s, t.d, { type: 'open', gift: t.ga });
+}
+
+test('the first player gets a final swap', () => {
+  const t = table();
+  let s = playOut(t);
+  assert.equal(s.phase, 'finalSwap');
+  assert.equal(s.current, t.a);
+  s = R.move(s, t.a, { type: 'swap', gift: t.gd });
+  assert.equal(s.phase, 'done');
+  assert.equal(R.gift(s, t.gd).holder, t.a);
+  assert.equal(R.gift(s, t.gb).holder, t.c);
+  // Everyone still holds exactly one gift.
+  assert.deepEqual(s.gifts.map((g) => g.holder).sort(), [t.a, t.b, t.c, t.d].sort());
+});
+
+test('the first player can keep what they have', () => {
+  const t = table();
+  const s = R.move(playOut(t), t.a, { type: 'keep' });
+  assert.equal(s.phase, 'done');
+  assert.equal(R.gift(s, t.gb).holder, t.a);
+});
+
+test('with the final swap off, the game ends on the last gift', () => {
+  const t = table({ finalSwap: false });
+  assert.equal(playOut(t).phase, 'done');
+});
+
+test('someone who joins late takes the last turn', () => {
+  const t = table();
+  let s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  const joined = R.addPlayer(s, 'Eve');
+  s = joined.state;
+  assert.ok(!s.order.includes(joined.id));
+  s = R.setGift(s, joined.id, { title: 'Late gift', wrap: 'pine-bag' });
+  assert.equal(s.order.at(-1), joined.id);
+  s = R.move(s, t.b, { type: 'open', gift: t.gc });
+  s = R.move(s, t.c, { type: 'open', gift: t.gd });
+  s = R.move(s, t.d, { type: 'open', gift: R.giftFrom(s, joined.id).id });
+  assert.equal(s.current, joined.id);
+  s = R.move(s, joined.id, { type: 'open', gift: t.ga });
+  assert.equal(s.phase, 'finalSwap');
+});
+
+test('nobody joins once the gifts are all open', () => {
+  const t = table();
+  assert.throws(() => R.addPlayer(playOut(t), 'Eve'), /finished taking players/);
+});
+
+test('undo puts the last move back and keeps a late joiner', () => {
+  const t = table();
+  const before = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  const snap = R.snapshot(before);
+  let s = R.move(before, t.b, { type: 'steal', gift: t.gb });
+  const joined = R.addPlayer(s, 'Eve');
+  s = R.setGift(joined.state, joined.id, { title: 'Late gift' });
+  s = R.restore(s, snap);
+  assert.equal(s.current, t.b);
+  assert.equal(R.gift(s, t.gb).holder, t.a);
+  assert.equal(R.gift(s, t.gb).steals, 0);
+  assert.ok(R.player(s, joined.id));
+  assert.equal(s.order.at(-1), joined.id);
+  assert.deepEqual(s.log.map((e) => e.t), ['start', 'open', 'join']);
+});
+
+test('a wrapped gift tells browsers nothing but its wrapping', () => {
+  const t = table();
+  const s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
+  const view = R.publicView(s);
+  const wrapped = view.gifts.find((g) => g.id === t.gc);
+  assert.deepEqual(Object.keys(wrapped).sort(), ['holder', 'id', 'opened', 'steals', 'wrap']);
+  const open = view.gifts.find((g) => g.id === t.gb);
+  assert.equal(open.title, "Ben's gift");
+  assert.equal(open.giver, undefined);
+  // The same rules run on that copy in the browser.
+  assert.deepEqual(R.legal(view, t.b, t.gb), R.legal(s, t.b));
+});
+
+test('who brought what comes out when the game is over', () => {
+  const t = table({ finalSwap: false });
+  assert.ok(R.publicView(playOut(t)).gifts.every((g) => g.giver));
+});
+
+test('gift details are checked', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Ana' });
+  assert.throws(() => R.setGift(state, 'p1', { title: '  ' }), /can't be empty/);
+  assert.throws(() => R.setGift(state, 'p1', { title: 'Mug', link: 'javascript:alert(1)' }), /web address/);
+  state = R.setGift(state, 'p1', { title: 'Mug', link: 'example.com/mug', wrap: 'nope' });
+  assert.equal(R.giftFrom(state, 'p1').link, 'https://example.com/mug');
+  assert.equal(R.giftFrom(state, 'p1').wrap, R.WRAPS[0]);
+});
+
+// The server around the rules.
+
+async function served() {
+  const store = memoryStore();
+  const service = createService({ rules: R, store });
+  const call = async (body) => {
+    const out = await service.handle(body);
+    return { status: out.status, ...out.body };
+  };
+  const made = await call({ action: 'create', name: 'Team swap', hostName: 'Ana' });
+  const ben = await call({ action: 'join', code: made.code, name: 'Ben' });
+  const cy = await call({ action: 'join', code: made.code, name: 'Cy' });
+  const seats = { ana: made.token, ben: ben.token, cy: cy.token };
+  for (const [name, token] of Object.entries(seats)) {
+    await call({ action: 'gift', code: made.code, token, gift: { title: `${name} gift` } });
+  }
+  return { call, code: made.code, seats, store };
+}
+
+test('server: a seat is tied to the device that joined', async () => {
+  const { call, code, seats } = await served();
+  const mine = await call({ action: 'view', code, token: seats.ben });
+  assert.equal(mine.me, 'p2');
+  assert.equal(mine.host, false);
+  assert.equal(mine.mine.title, 'ben gift');
+  const stranger = await call({ action: 'view', code, token: 'made-up' });
+  assert.equal(stranger.me, null);
+  assert.equal(stranger.mine, null);
+  const lower = await call({ action: 'view', code: code.toLowerCase(), token: seats.ana });
+  assert.equal(lower.host, true);
+});
+
+test('server: only the organizer starts, and may move for someone', async () => {
+  const { call, code, seats } = await served();
+  assert.match((await call({ action: 'start', code, token: seats.ben })).error, /organizer/);
+  const started = await call({ action: 'start', code, token: seats.ana });
+  assert.equal(started.game.phase, 'playing');
+  const current = started.game.current;
+  const tokenOf = { p1: seats.ana, p2: seats.ben, p3: seats.cy };
+  const notCurrent = Object.keys(tokenOf).find((id) => id !== current && id !== 'p1') ?? 'p2';
+  const wrapped = started.game.gifts.map((g) => g.id);
+  // A player who isn't up can't move, for themselves or by claiming to be someone else.
+  const cheat = await call({ action: 'move', code, token: tokenOf[notCurrent], type: 'open', gift: wrapped[0], as: current });
+  assert.equal(cheat.status, 400);
+  // The organizer can.
+  const view = await call({ action: 'view', code, token: tokenOf[current] });
+  const pick = R.legal(view.game, current, view.mine.id).open[0];
+  const moved = await call({ action: 'move', code, token: seats.ana, type: 'open', gift: pick, as: current });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.game.gifts.find((g) => g.id === pick).holder, current);
+});
+
+test('server: undo, and an unchanged view costs nothing', async () => {
+  const { call, code, seats } = await served();
+  const started = await call({ action: 'start', code, token: seats.ana });
+  const current = started.game.current;
+  const tokenOf = { p1: seats.ana, p2: seats.ben, p3: seats.cy };
+  const view = await call({ action: 'view', code, token: tokenOf[current] });
+  const pick = R.legal(view.game, current, view.mine.id).open[0];
+  const moved = await call({ action: 'move', code, token: tokenOf[current], type: 'open', gift: pick });
+  assert.deepEqual(await call({ action: 'view', code, token: seats.ana, known: moved.v }), { status: 200, v: moved.v });
+  assert.match((await call({ action: 'undo', code, token: seats.ben })).error, /organizer/);
+  const undone = await call({ action: 'undo', code, token: seats.ana });
+  assert.equal(undone.game.current, current);
+  assert.ok(undone.game.gifts.every((g) => !g.opened));
+  assert.match((await call({ action: 'undo', code, token: seats.ana })).error, /nothing to undo/);
+});
+
+test('server: two joins at the same instant both land', async () => {
+  const { call, code } = await served();
+  const [d, e] = await Promise.all([
+    call({ action: 'join', code, name: 'Di' }),
+    call({ action: 'join', code, name: 'Eve' }),
+  ]);
+  assert.notEqual(d.me, e.me);
+  const view = await call({ action: 'view', code });
+  assert.deepEqual(view.game.players.map((p) => p.name), ['Ana', 'Ben', 'Cy', 'Di', 'Eve'].sort((x, y) => view.game.players.findIndex((p) => p.name === x) - view.game.players.findIndex((p) => p.name === y)));
+  assert.equal(view.game.players.length, 5);
+});
+
+test('server: a removed player loses their seat', async () => {
+  const { call, code, seats } = await served();
+  await call({ action: 'kick', code, token: seats.ana, player: 'p3' });
+  const gone = await call({ action: 'view', code, token: seats.cy });
+  assert.equal(gone.me, null);
+  assert.equal(gone.game.players.length, 2);
+});
