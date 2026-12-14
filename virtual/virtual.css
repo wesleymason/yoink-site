@@ -20,6 +20,7 @@
 .v-small { font-size: 14px; }
 .v-note { margin: 12px 0 0; color: var(--ink-muted); font-size: 15px; }
 .v-center { text-align: center; margin-top: 20px; }
+.v-watch { margin-top: 28px; }
 /* What comes after the recap card: the organizer's undo, then the way to a new game. */
 .v-after { display: grid; justify-items: center; gap: 16px; margin-top: 28px; }
 /* The undo link carries its own padding, so it sits a little closer to the card. */

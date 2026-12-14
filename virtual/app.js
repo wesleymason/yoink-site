@@ -536,7 +536,7 @@ function joinScreen() {
       field("What's your name?", name),
       h('button', { class: 'button v-wide v-pine', type: 'submit' }, 'Join the game'),
       h('p', { class: 'v-note' }, `${game.players.length} ${game.players.length === 1 ? 'player' : 'players'} so far${game.rules.priceLimit ? `. Price limit: ${game.rules.priceLimit}` : ''}.`)),
-    h('p', { class: 'v-center' }, h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view')),
+    h('div', { class: 'v-center v-watch' }, h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view')),
   ];
 }
 
