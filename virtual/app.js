@@ -139,9 +139,9 @@ function wrapArt(wrap) {
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${shape === 'bag' ? bag : box}</svg>`;
 }
 
-// `size` is the gift's box size; without one the art fills its space (the wrapping picker).
-const wrapEl = (wrap, cls = 'v-wrap', size = null) => h('span', { class: `${cls}${size ? ` v-size-${R.sizeOf({ size })}` : ''}`, html: wrapArt(wrap) });
-const giftWrap = (gift, cls) => wrapEl(gift.wrap, cls, gift.size ?? 'medium');
+const wrapEl = (wrap, cls = 'v-wrap') => h('span', { class: cls, html: wrapArt(wrap) });
+// Every gift on the table is drawn at one size (the server still accepts a size; nothing sets one).
+const giftWrap = (gift, cls) => wrapEl(gift.wrap, `${cls ?? 'v-wrap'} v-size-medium`);
 
 // ---------- talking to the server ----------
 
@@ -549,24 +549,15 @@ function giftScreen() {
   const picker = h('div', { class: 'v-wraps', role: 'radiogroup', 'aria-label': 'Wrapping' });
   const drawPicker = () => picker.replaceChildren(...R.WRAPS.map((id) => h('button', {
     type: 'button', class: `v-wrap-pick${id === wrap ? ' is-picked' : ''}`, role: 'radio', 'aria-checked': String(id === wrap),
-    'aria-label': id.replace('-', ' '), onclick: () => { wrap = id; drawPicker(); drawSizes(); }, html: wrapArt(id),
+    'aria-label': id.replace('-', ' '), onclick: () => { wrap = id; drawPicker(); }, html: wrapArt(id),
   })));
-  // The box size, shown in the wrapping that is picked.
-  let size = R.sizeOf(mine);
-  const sizes = h('div', { class: 'v-sizes', role: 'radiogroup', 'aria-label': 'Box size' });
-  const sizeNames = { small: 'Small', medium: 'Medium', large: 'Large' };
-  const drawSizes = () => sizes.replaceChildren(...R.SIZES.map((id) => h('button', {
-    type: 'button', class: `v-size-pick${id === size ? ' is-picked' : ''}`, role: 'radio', 'aria-checked': String(id === size),
-    onclick: () => { size = id; drawSizes(); },
-  }, wrapEl(wrap, 'v-wrap', id), h('span', {}, sizeNames[id]))));
   drawPicker();
-  drawSizes();
 
   async function save(event) {
     event.preventDefault();
     if (!filled(title)) return;
     await working(pressed(event), async () => {
-      const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap, size } });
+      const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap } });
       if (!out) return;
       S.editingGift = false;
       S.mounted = null;
@@ -581,7 +572,6 @@ function giftScreen() {
       field('Link to it (optional)', link, 'A shop page, so whoever wins it can see it.'),
       field('Note (optional)', note),
       h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Wrap it'), picker),
-      h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Box size'), sizes),
       game.rules.priceLimit ? h('p', { class: 'v-note' }, `Price limit: ${game.rules.priceLimit}`) : null,
       h('button', { class: 'button v-wide v-pine', type: 'submit' }, mine ? 'Save' : 'Wrap it up'),
       mine ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = false; S.mounted = null; render(); } }, 'Cancel') : null),

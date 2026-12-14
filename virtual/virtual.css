@@ -181,13 +181,8 @@
 .v-wrap-pick svg { display: block; width: 100%; height: auto; }
 .v-wrap-pick.is-picked { border-color: var(--pine); background: color-mix(in srgb, var(--pine) 12%, transparent); }
 /* Box sizes. Large fills the space the wrapping has; the others sit smaller on the same floor. */
-.v-size-small svg, .v-size-medium svg { transform-origin: 50% 100%; }
-.v-size-small svg { transform: scale(0.64); }
+.v-size-medium svg { transform-origin: 50% 100%; }
 .v-size-medium svg { transform: scale(0.82); }
-.v-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.v-size-pick { display: grid; justify-items: center; gap: 4px; padding: 10px 6px 8px; border: 2px solid transparent; border-radius: 14px; background: var(--bg); font: inherit; font-weight: 800; color: var(--ink); cursor: pointer; }
-.v-size-pick .v-wrap { width: 92px; }
-.v-size-pick.is-picked { border-color: var(--pine); background: color-mix(in srgb, var(--pine) 12%, transparent); }
 
 /* The game */
 .v-turn { text-align: center; padding: 22px 20px; margin-bottom: 20px; border-radius: 24px; background: var(--surface); border: 1px solid var(--rule); }
