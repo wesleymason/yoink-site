@@ -716,7 +716,7 @@ function rulesCard() {
 function lobby() {
   const { game, host, mine } = S.view;
   return [
-    hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
+    hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to ${game.order.length ? '' : 'shuffle names and '}start the game.`, true),
     // One column: getting people in and starting, then this player's gift and the rules.
     h('div', { class: 'v-columns v-columns-lobby' },
       h('div', { class: 'v-side' }, shareCard(game), host ? bigViewCard() : null, playersCard()),
