@@ -164,6 +164,18 @@ async function working(button, run) {
 }
 const pressed = (event) => event.submitter ?? event.target.querySelector('[type="submit"]');
 
+// Going back to a page the browser kept in memory brings it back exactly as it was left, with the
+// spinner of the button that led away still turning. Nothing is in flight by then, so clear it.
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted) return;
+  for (const button of document.querySelectorAll('.is-working')) {
+    button.classList.remove('is-working');
+    button.removeAttribute('aria-busy');
+  }
+  S.busy = false;
+  document.body.classList.remove('v-busy');
+});
+
 // A game this device just made is handed to the game page, so it opens without asking again.
 const BOOT = 'yoink.virtual.boot';
 function handOver(code, view) {
