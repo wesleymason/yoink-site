@@ -664,7 +664,7 @@ function myGiftCard(mine, canEdit) {
 }
 
 // Who is in, with the organizer's Shuffle and Start under it.
-function playersCard(showBigView) {
+function playersCard() {
   const { game, me, host } = S.view;
   const ready = game.players.filter((p) => p.ready).length;
   const enough = ready >= R.LIMITS.minPlayers;
@@ -691,12 +691,16 @@ function playersCard(showBigView) {
       canShuffle && !drawn ? h('button', { class: 'button v-wide v-plum', type: 'button', onclick: (event) => working(event.currentTarget, () => act('shuffle')) }, 'Shuffle the order') : null,
       h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
       drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
-      h('span', { class: 'v-start-note' }, startNote),
-      showBigView ? h('div', { class: 'v-bigview' },
-        h('div', { class: 'v-bigview-text' },
-          h('span', { class: 'v-bigview-icon', 'aria-hidden': 'true', html: MONITOR_ICON }),
-          h('b', {}, 'The tab to share on your call')),
-        h('a', { class: 'button small v-sky v-wide', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view')) : null) : null);
+      h('span', { class: 'v-start-note' }, startNote)) : null);
+}
+
+// Its own module in a playing organizer's lobby, under the code: the tab to share on the call.
+function bigViewCard() {
+  return h('div', { class: 'v-bigview' },
+    h('div', { class: 'v-bigview-text' },
+      h('span', { class: 'v-bigview-icon', 'aria-hidden': 'true', html: MONITOR_ICON }),
+      h('b', {}, 'The tab to share on your call')),
+    h('a', { class: 'button small v-sky v-wide', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'));
 }
 
 function rulesCard() {
@@ -715,7 +719,7 @@ function lobby() {
     hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
     // One column: getting people in and starting, then this player's gift and the rules.
     h('div', { class: 'v-columns v-columns-lobby' },
-      h('div', { class: 'v-side' }, shareCard(game), playersCard(true)),
+      h('div', { class: 'v-side' }, shareCard(game), host ? bigViewCard() : null, playersCard()),
       h('div', { class: 'v-side' }, myGiftCard(mine, true), rulesCard())),
     deviceLink(),
   ];
@@ -764,7 +768,7 @@ function organizerCard(showBigView) {
 function hostingScreen() {
   const { game } = S.view;
   const below = game.phase === 'lobby' ? [
-    playersCard(false),
+    playersCard(),
     rulesCard(),
     h('div', { class: 'v-device' }, 'Want to play too? ',
       h('button', { class: 'v-text-button', type: 'button', onclick: () => act('role', { playing: true }) }, 'Add your gift')),
