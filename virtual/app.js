@@ -560,8 +560,8 @@ function myGiftCard(mine, canEdit) {
     giftWrap(mine),
     h('div', { class: 'v-mine-text' },
       h('span', { class: 'v-eyebrow' }, 'Your gift'),
-      h('b', {}, mine.title),
-      mine.note ? h('span', { class: 'v-muted' }, mine.note) : null),
+      // What it is stays off this screen, in case the screen is being shared on the call.
+      h('b', {}, 'Wrapped and hidden')),
     canEdit ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = true; render(); } }, 'Change') : null);
 }
 
@@ -587,8 +587,7 @@ function lobby() {
             h('span', { class: 'v-start-note' }, enough ? `${ready} players are ready. Anyone still adding a gift can join in once it has started.` : `It takes ${R.LIMITS.minPlayers} players with a gift to start.`),
             h('div', { class: 'v-bigview' },
               h('div', { class: 'v-bigview-text' },
-                h('b', {}, 'Share the big view in your meeting'),
-                h('span', {}, 'It opens in a new tab. That tab is the one to share on your call, so everyone watches the same screen.')),
+                h('b', {}, 'The tab to share on your call')),
               h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'))) : null)),
       h('div', { class: 'v-side' },
         myGiftCard(mine, true),
@@ -722,7 +721,7 @@ function gameScreen() {
             S.playingFor ? 'Stop playing for them' : `Play for ${nameOf(game, up)}`) : null,
           h('button', { class: 'button small v-ghost', type: 'button', onclick: () => act('undo') }, 'Undo the last move'),
           h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'),
-          h('span', { class: 'v-host-note' }, 'The big view is the tab to share in your meeting.'),
+          h('span', { class: 'v-host-note' }, 'The tab to share on your call'),
           confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end'))) : null)),
     me ? deviceLink() : null,
   ];
