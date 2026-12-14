@@ -117,7 +117,7 @@ function deviceLink() {
 
 const WRAP_COLORS = {
   berry: ['#FF4D6D', '#D13F59', '#FFC23D'],
-  sky: ['#4DA8FF', '#2F86DB', '#FFFFFF'],
+  sky: ['#4DA8FF', '#2F86DB', '#FFC23D'],
   pine: ['#1FB57A', '#178F60', '#FFC23D'],
   sun: ['#FFC23D', '#E0A21F', '#FF4D6D'],
   plum: ['#8558EC', '#6A41C9', '#FFC23D'],
