@@ -731,7 +731,7 @@ function recap() {
   const iSend = me ? game.gifts.find((g) => g.giver === me && g.holder && g.holder !== me) : null;
   const unopened = game.gifts.filter((g) => !g.holder);
   return [
-    hero("That's the game!", mineNow ? `You ended up with ${mineNow.title}.` : `Here is who got what in ${game.name}.`, true),
+    hero("That's the game!", mineNow ? `You ended up with ${mineNow.title}${mineNow.giver === me ? ', your own gift' : ''}.` : `Here is who got what in ${game.name}.`, true),
     iSend ? h('div', { class: 'v-card v-narrow v-send' }, h('b', {}, `Your gift goes to ${nameOf(game, iSend.holder)}. `), `Get ${iSend.title} to them.`) : null,
     h('div', { class: 'v-card v-narrow' }, h('h2', {}, 'Who got what'), recapList(game),
       unopened.length ? h('p', { class: 'v-note' }, `${unopened.length} ${unopened.length === 1 ? 'gift was' : 'gifts were'} never opened.`) : null),
