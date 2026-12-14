@@ -290,6 +290,13 @@ function stealLabel(game, gift) {
 // ---------- the reveal ----------
 
 let momentTimer;
+// The pop-up fades out before it leaves the page.
+function hideMoment(el) {
+  if (!el.isConnected || el.classList.contains('is-leaving')) return;
+  el.classList.add('is-leaving');
+  setTimeout(() => el.remove(), 220);
+}
+
 function showMoment(game, entry) {
   document.querySelector('.v-moment')?.remove();
   const gift = giftOf(game, entry.gift);
@@ -297,7 +304,7 @@ function showMoment(game, entry) {
   const headline = entry.t === 'open' ? `${nameOf(game, entry.by)} opened`
     : entry.t === 'steal' ? `${nameOf(game, entry.by)} stole`
       : `${nameOf(game, entry.by)} swapped for`;
-  const el = h('div', { class: `v-moment v-moment-${entry.t}`, onclick: () => el.remove() },
+  const el = h('div', { class: `v-moment v-moment-${entry.t}`, onclick: () => hideMoment(el) },
     h('div', { class: 'v-moment-card' },
       giftWrap(gift, 'v-wrap v-wrap-big'),
       h('p', { class: 'v-moment-who' }, headline),
@@ -306,7 +313,7 @@ function showMoment(game, entry) {
       entry.t !== 'open' ? h('p', { class: 'v-moment-from' }, `from ${S.view?.me && entry.from === S.view.me ? 'you' : nameOf(game, entry.from)}`) : null));
   document.body.append(el);
   clearTimeout(momentTimer);
-  momentTimer = setTimeout(() => el.remove(), S.present ? 4500 : 3000);
+  momentTimer = setTimeout(() => hideMoment(el), S.present ? 4500 : 3000);
 }
 
 // ---------- screens ----------
@@ -742,7 +749,7 @@ function giftBoard(game, options, actor, mineId) {
         const can = options.open.includes(g.id);
         return h(can ? 'button' : 'div', {
           class: `v-wrapped-gift${can ? ' is-open-able' : ''}`, type: can ? 'button' : null,
-          'aria-label': can ? 'Open this gift' : null, onclick: can ? () => send('open', g.id) : null,
+          'aria-label': can ? 'Open this gift' : null, onclick: can ? (event) => working(event.currentTarget, () => send('open', g.id)) : null,
         }, giftWrap(g), g.id === mineId ? h('span', { class: 'v-chip' }, 'Yours') : can ? h('span', { class: 'v-chip v-chip-ready' }, 'Open') : null);
       }))) : null,
     opened.length ? h('section', { class: 'v-board' },
@@ -760,8 +767,8 @@ function giftBoard(game, options, actor, mineId) {
             h('span', { class: 'v-row' },
               h('span', { class: `v-chip ${locked ? 'v-chip-locked' : ''}` }, stealLabel(game, g)),
               outLink(g.link, 'See it'))),
-          canSteal ? h('button', { class: 'button small', type: 'button', onclick: () => send('steal', g.id) }, 'Steal') : null,
-          canSwap ? h('button', { class: 'button small v-plum', type: 'button', onclick: () => send('swap', g.id) }, 'Swap for this') : null,
+          canSteal ? h('button', { class: 'button small', type: 'button', onclick: (event) => working(event.currentTarget, () => send('steal', g.id)) }, 'Steal') : null,
+          canSwap ? h('button', { class: 'button small v-plum', type: 'button', onclick: (event) => working(event.currentTarget, () => send('swap', g.id)) }, 'Swap for this') : null,
           !canSteal && !canSwap && actor && g.id === game.blocked ? h('span', { class: 'v-muted v-small' }, 'Just stolen, so not this one') : null);
       }))) : null,
   ];
@@ -783,7 +790,7 @@ function gameScreen() {
       h('p', { class: 'v-lede' }, detail),
       promptCard(game, me),
       actor && actor !== me ? h('p', { class: 'v-chip v-chip-wait' }, `You are playing for ${nameOf(game, actor)}`) : null,
-      options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: sendKeep }, actor === me ? 'Keep my gift' : 'Keep their gift') : null,
+      options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: (event) => working(event.currentTarget, sendKeep) }, actor === me ? 'Keep my gift' : 'Keep their gift') : null,
       outLink(game.rules.callLink, 'Join the call', 'v-link')),
     // One column at every width: the gifts, then the order, what happened and your gift.
     h('div', { class: 'v-columns v-columns-stack' },

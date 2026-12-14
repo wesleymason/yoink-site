@@ -120,6 +120,10 @@
 .button.v-ghost.is-working::after { border-color: color-mix(in srgb, var(--ink) 20%, transparent); border-top-color: var(--ink); }
 .v-spinner { width: 40px; height: 40px; margin: 8px auto 0; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--berry) 22%, transparent); border-top-color: var(--berry); animation: v-spin 0.7s linear infinite; }
 @keyframes v-spin { to { transform: rotate(360deg); } }
+/* A wrapped gift that was just tapped: its art dims and a spinner sits on it until the server answers. */
+.v-wrapped-gift.is-working, .v-busy .v-wrapped-gift.is-working { opacity: 1; pointer-events: none; }
+.v-wrapped-gift.is-working > * { opacity: 0.25; }
+.v-wrapped-gift.is-working::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--pine) 25%, transparent); border-top-color: var(--pine); animation: v-spin 0.7s linear infinite; }
 
 /* The set-up page's first question: start a game or join one. */
 .v-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 680px; margin: 0 auto; }
@@ -240,14 +244,18 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 .v-send span { margin-top: 2px; }
 
 /* The reveal */
-.v-moment { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(30, 27, 46, 0.55); animation: v-fade 0.2s ease; }
-.v-moment-card { width: min(440px, 100%); text-align: center; padding: 28px 28px 24px; border-radius: 28px; background: var(--surface); animation: v-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.v-moment { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(30, 27, 46, 0.55); animation: v-fade 0.22s ease both; }
+.v-moment-card { width: min(440px, 100%); text-align: center; padding: 28px 28px 24px; border-radius: 28px; background: var(--surface); animation: v-moment-in 0.24s ease both; }
 .v-moment-who { margin: 0; font-weight: 800; color: var(--ink-muted); font-size: 19px; }
 .v-moment-what { margin: 2px 0 0; font-family: "Lilita One", sans-serif; font-size: clamp(30px, 6vw, 42px); line-height: 1.1; overflow-wrap: anywhere; }
 .v-moment-from { margin: 6px 0 0; font-weight: 800; color: var(--berry-shade); }
 .v-moment-steal .v-moment-card { box-shadow: 0 0 0 6px var(--berry); }
 @keyframes v-fade { from { opacity: 0; } }
-@keyframes v-pop { from { transform: scale(0.7) rotate(-4deg); opacity: 0; } }
+@keyframes v-fade-out { to { opacity: 0; } }
+@keyframes v-moment-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+@keyframes v-moment-out { to { opacity: 0; transform: translateY(6px) scale(0.98); } }
+.v-moment.is-leaving { pointer-events: none; animation: v-fade-out 0.2s ease both; }
+.v-moment.is-leaving .v-moment-card { animation: v-moment-out 0.2s ease both; }
 
 .v-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; max-width: min(520px, calc(100% - 32px)); padding: 13px 20px; border-radius: 16px; background: var(--ink); color: #fff; font-weight: 700; text-align: center; box-shadow: 0 10px 30px rgba(31, 27, 46, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.9); animation: v-toast-up 0.42s cubic-bezier(0.2, 1.3, 0.4, 1); }
 .v-toast-good { display: flex; align-items: center; gap: 10px; background: var(--pine); padding: 14px 22px 14px 16px; border-radius: 28px; font-weight: 800; width: max-content; text-align: left; }
@@ -291,6 +299,6 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v-moment, .v-moment-card, .v-toast, .is-dealing > li { animation: none; }
+  .v-moment, .v-moment-card, .v-moment.is-leaving, .v-moment.is-leaving .v-moment-card, .v-toast, .is-dealing > li { animation: none; }
   button.v-wrapped-gift { transition: none; }
 }
