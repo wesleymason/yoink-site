@@ -155,12 +155,12 @@ test('undo puts the last move back and keeps a late joiner', () => {
   assert.deepEqual(s.log.map((e) => e.t), ['start', 'open', 'join']);
 });
 
-test('a wrapped gift tells browsers nothing but its wrapping', () => {
+test('a wrapped gift tells browsers nothing but its wrapping and size', () => {
   const t = table();
   const s = R.move(t.state, t.a, { type: 'open', gift: t.gb });
   const view = R.publicView(s);
   const wrapped = view.gifts.find((g) => g.id === t.gc);
-  assert.deepEqual(Object.keys(wrapped).sort(), ['holder', 'id', 'opened', 'steals', 'wrap']);
+  assert.deepEqual(Object.keys(wrapped).sort(), ['holder', 'id', 'opened', 'size', 'steals', 'wrap']);
   const open = view.gifts.find((g) => g.id === t.gb);
   assert.equal(open.title, "Ben's gift");
   assert.equal(open.giver, undefined);
@@ -389,4 +389,18 @@ test('server: the organizer changes the rules, a player cannot', async () => {
   const changed = await call({ action: 'rules', code: made.code, token: made.token, rules: { stealBack: true, icebreakers: { own: 'Best gift?' } } });
   assert.equal(changed.game.rules.stealBack, true);
   assert.deepEqual(changed.game.rules.icebreakers.own, ['Best gift?']);
+});
+
+test('a gift has a box size, medium unless chosen', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Ana' });
+  state = R.setGift(state, 'p1', { title: 'Mug' });
+  assert.equal(R.giftFrom(state, 'p1').size, 'medium');
+  state = R.setGift(state, 'p1', { title: 'Mug', size: 'large' });
+  assert.equal(R.giftFrom(state, 'p1').size, 'large');
+  assert.equal(R.publicView(state).gifts[0].size, 'large');
+  state = R.setGift(state, 'p1', { title: 'Mug', size: 'enormous' });
+  assert.equal(R.giftFrom(state, 'p1').size, 'medium');
+  // A gift saved before sizes existed shows as medium.
+  delete state.gifts[0].size;
+  assert.equal(R.publicView(state).gifts[0].size, 'medium');
 });

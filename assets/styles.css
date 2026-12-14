@@ -115,6 +115,8 @@ a { color: inherit; }
 button.button { border: 0; font-family: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--berry-shade); }
 .button.small { min-height: 44px; padding: 0 18px; font-size: 16px; border-radius: 13px; box-shadow: 0 4px 0 var(--berry-shade); }
+/* Comes after the line above, which would otherwise keep a small button's full shadow while pressed. */
+.button.small:active { box-shadow: 0 1px 0 var(--berry-shade); }
 .button svg { width: 22px; height: 22px; flex: none; }
 
 /* App Store buttons: Apple's badge layout in the site's berry, with the app's chunky bevel;

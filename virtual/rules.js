@@ -24,6 +24,10 @@ export const WRAPS = [
   'berry-bag', 'sky-bag', 'pine-bag', 'sun-bag', 'plum-bag',
 ];
 
+// How big the wrapped gift looks on the table. A gift saved before sizes existed is medium.
+export const SIZES = ['small', 'medium', 'large'];
+export const sizeOf = (g) => (SIZES.includes(g?.size) ? g.size : 'medium');
+
 // maxSteals: steals before a gift locks (null = never). maxChain: steals in a row before the
 // next player has to open a wrapped gift (null = no limit). stealBack: whether a player can take
 // their gift straight back from whoever just stole it. icebreakers: the question packs in play
@@ -188,6 +192,7 @@ export function setGift(input, playerId, details = {}) {
     link: link(details.link, 'The gift link'),
     note: text(details.note, LIMITS.giftNote, 'The note'),
     wrap,
+    size: sizeOf(details),
   };
   const existing = giftFrom(state, playerId);
   if (existing) {
@@ -384,8 +389,8 @@ export function restore(input, snap) {
   return state;
 }
 
-// The copy every browser gets. A wrapped gift shows its wrapping and nothing else, and who
-// brought what stays out until the game is over.
+// The copy every browser gets. A wrapped gift shows its wrapping and size and nothing else, and
+// who brought what stays out until the game is over.
 export function publicView(state) {
   const over = state.phase === 'done';
   return {
@@ -403,10 +408,10 @@ export function publicView(state) {
     prompt: promptNow(state),
     gifts: state.gifts.map((g) => (g.opened
       ? {
-        id: g.id, wrap: g.wrap, opened: true, title: g.title, link: g.link, note: g.note,
+        id: g.id, wrap: g.wrap, size: sizeOf(g), opened: true, title: g.title, link: g.link, note: g.note,
         holder: g.holder, steals: g.steals, ...(over ? { giver: g.giver } : {}),
       }
-      : { id: g.id, wrap: g.wrap, opened: false, holder: null, steals: 0, ...(over ? { giver: g.giver, title: g.title, link: g.link, note: g.note } : {}) })),
+      : { id: g.id, wrap: g.wrap, size: sizeOf(g), opened: false, holder: null, steals: 0, ...(over ? { giver: g.giver, title: g.title, link: g.link, note: g.note } : {}) })),
     log: state.log.slice(-40),
     moves: state.log.length,
   };

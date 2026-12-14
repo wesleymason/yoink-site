@@ -136,7 +136,9 @@ function wrapArt(wrap) {
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${shape === 'bag' ? bag : box}</svg>`;
 }
 
-const wrapEl = (wrap, cls = 'v-wrap') => h('span', { class: cls, html: wrapArt(wrap) });
+// `size` is the gift's box size; without one the art fills its space (the wrapping picker).
+const wrapEl = (wrap, cls = 'v-wrap', size = null) => h('span', { class: `${cls}${size ? ` v-size-${R.sizeOf({ size })}` : ''}`, html: wrapArt(wrap) });
+const giftWrap = (gift, cls) => wrapEl(gift.wrap, cls, gift.size ?? 'medium');
 
 // ---------- talking to the server ----------
 
@@ -247,7 +249,7 @@ function showMoment(game, entry) {
       : `${nameOf(game, entry.by)} swapped for`;
   const el = h('div', { class: `v-moment v-moment-${entry.t}`, onclick: () => el.remove() },
     h('div', { class: 'v-moment-card' },
-      wrapEl(gift.wrap, 'v-wrap v-wrap-big'),
+      giftWrap(gift, 'v-wrap v-wrap-big'),
       h('p', { class: 'v-moment-who' }, headline),
       h('p', { class: 'v-moment-what' }, gift.title),
       entry.t !== 'open' ? h('p', { class: 'v-moment-from' }, `from ${nameOf(game, entry.from)}`) : null));
@@ -465,14 +467,23 @@ function giftScreen() {
   const picker = h('div', { class: 'v-wraps', role: 'radiogroup', 'aria-label': 'Wrapping' });
   const drawPicker = () => picker.replaceChildren(...R.WRAPS.map((id) => h('button', {
     type: 'button', class: `v-wrap-pick${id === wrap ? ' is-picked' : ''}`, role: 'radio', 'aria-checked': String(id === wrap),
-    'aria-label': id.replace('-', ' '), onclick: () => { wrap = id; drawPicker(); }, html: wrapArt(id),
+    'aria-label': id.replace('-', ' '), onclick: () => { wrap = id; drawPicker(); drawSizes(); }, html: wrapArt(id),
   })));
+  // The box size, shown in the wrapping that is picked.
+  let size = R.sizeOf(mine);
+  const sizes = h('div', { class: 'v-sizes', role: 'radiogroup', 'aria-label': 'Box size' });
+  const sizeNames = { small: 'Small', medium: 'Medium', large: 'Large' };
+  const drawSizes = () => sizes.replaceChildren(...R.SIZES.map((id) => h('button', {
+    type: 'button', class: `v-size-pick${id === size ? ' is-picked' : ''}`, role: 'radio', 'aria-checked': String(id === size),
+    onclick: () => { size = id; drawSizes(); },
+  }, wrapEl(wrap, 'v-wrap', id), h('span', {}, sizeNames[id]))));
   drawPicker();
+  drawSizes();
 
   async function save(event) {
     event.preventDefault();
     if (!filled(title)) return;
-    const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap } });
+    const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap, size } });
     if (!out) return;
     S.editingGift = false;
     S.mounted = null;
@@ -486,6 +497,7 @@ function giftScreen() {
       field('Link to it (optional)', link, 'A shop page, so whoever wins it can see it.'),
       field('Note (optional)', note),
       h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Wrap it'), picker),
+      h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Box size'), sizes),
       game.rules.priceLimit ? h('p', { class: 'v-note' }, `Price limit: ${game.rules.priceLimit}`) : null,
       h('button', { class: 'button v-wide v-pine', type: 'submit' }, mine ? 'Save' : 'Wrap it up'),
       mine ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = false; S.mounted = null; render(); } }, 'Cancel') : null),
@@ -530,7 +542,7 @@ function shareCard(game) {
 function myGiftCard(mine, canEdit) {
   if (!mine) return null;
   return h('div', { class: 'v-card v-mine' },
-    wrapEl(mine.wrap),
+    giftWrap(mine),
     h('div', { class: 'v-mine-text' },
       h('span', { class: 'v-eyebrow' }, 'Your gift'),
       h('b', {}, mine.title),
@@ -636,7 +648,7 @@ function giftBoard(game, options, actor, mineId) {
         return h(can ? 'button' : 'div', {
           class: `v-wrapped-gift${can ? ' is-open-able' : ''}`, type: can ? 'button' : null,
           'aria-label': can ? 'Open this gift' : null, onclick: can ? () => send('open', g.id) : null,
-        }, wrapEl(g.wrap), g.id === mineId ? h('span', { class: 'v-chip' }, 'Yours') : can ? h('span', { class: 'v-chip v-chip-ready' }, 'Open') : null);
+        }, giftWrap(g), g.id === mineId ? h('span', { class: 'v-chip' }, 'Yours') : can ? h('span', { class: 'v-chip v-chip-ready' }, 'Open') : null);
       }))) : null,
     opened.length ? h('section', { class: 'v-board' },
       h('h2', {}, `Opened (${opened.length})`),
@@ -645,7 +657,7 @@ function giftBoard(game, options, actor, mineId) {
         const canSteal = options.steal.includes(g.id);
         const canSwap = options.swap.includes(g.id);
         return h('article', { class: `v-gift${locked ? ' is-locked' : ''}${g.holder === S.view.me ? ' is-mine' : ''}` },
-          wrapEl(g.wrap),
+          giftWrap(g),
           h('div', { class: 'v-gift-text' },
             h('b', {}, g.title),
             g.note ? h('span', { class: 'v-muted' }, g.note) : null,
@@ -698,7 +710,7 @@ function gameScreen() {
 function recapList(game) {
   const held = game.gifts.filter((g) => g.holder);
   return h('ul', { class: 'v-recap' }, held.map((g) => h('li', {},
-    wrapEl(g.wrap),
+    giftWrap(g),
     h('div', { class: 'v-gift-text' },
       h('b', {}, `${nameOf(game, g.holder)} got ${g.title}`),
       g.note ? h('span', { class: 'v-muted' }, g.note) : null,
@@ -713,11 +725,12 @@ function recap() {
   const unopened = game.gifts.filter((g) => !g.holder);
   return [
     hero("That's the game!", mineNow ? `You ended up with ${mineNow.title}.` : `Here is who got what in ${game.name}.`, true),
-    iSend ? h('p', { class: 'v-card v-narrow v-send' }, h('b', {}, `Your gift goes to ${nameOf(game, iSend.holder)}. `), `Get ${iSend.title} to them.`) : null,
+    iSend ? h('div', { class: 'v-card v-narrow v-send' }, h('b', {}, `Your gift goes to ${nameOf(game, iSend.holder)}. `), `Get ${iSend.title} to them.`) : null,
     h('div', { class: 'v-card v-narrow' }, h('h2', {}, 'Who got what'), recapList(game),
       unopened.length ? h('p', { class: 'v-note' }, `${unopened.length} ${unopened.length === 1 ? 'gift was' : 'gifts were'} never opened.`) : null),
-    host ? h('p', { class: 'v-center' }, h('button', { class: 'v-text-button', type: 'button', onclick: () => act('undo') }, 'Undo the last move')) : null,
-    h('p', { class: 'v-center' }, h('a', { class: 'button v-sky', href: location.pathname }, 'Set up another game')),
+    h('div', { class: 'v-after' },
+      host ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('undo') }, 'Undo the last move') : null,
+      h('a', { class: 'button v-sky', href: location.pathname }, 'Set up another game')),
   ];
 }
 

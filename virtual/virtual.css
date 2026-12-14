@@ -17,6 +17,8 @@
 .v-small { font-size: 14px; }
 .v-note { margin: 12px 0 0; color: var(--ink-muted); font-size: 15px; }
 .v-center { text-align: center; margin-top: 20px; }
+/* What comes after the recap card: the organizer's undo, then the way to a new game. */
+.v-after { display: grid; justify-items: center; gap: 16px; margin-top: 28px; }
 .v-card .button + .v-note { margin-top: 20px; }
 .v-link { color: var(--berry-shade); font-weight: 800; text-decoration: none; }
 .v-link:hover { text-decoration: underline; }
@@ -132,6 +134,14 @@
 .v-wrap-pick { border: 2px solid transparent; background: var(--bg); border-radius: 14px; padding: 6px; cursor: pointer; }
 .v-wrap-pick svg { display: block; width: 100%; height: auto; }
 .v-wrap-pick.is-picked { border-color: var(--pine); background: color-mix(in srgb, var(--pine) 12%, transparent); }
+/* Box sizes. Large fills the space the wrapping has; the others sit smaller on the same floor. */
+.v-size-small svg, .v-size-medium svg { transform-origin: 50% 100%; }
+.v-size-small svg { transform: scale(0.64); }
+.v-size-medium svg { transform: scale(0.82); }
+.v-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.v-size-pick { display: grid; justify-items: center; gap: 4px; padding: 10px 6px 8px; border: 2px solid transparent; border-radius: 14px; background: var(--bg); font: inherit; font-weight: 800; color: var(--ink); cursor: pointer; }
+.v-size-pick .v-wrap { width: 92px; }
+.v-size-pick.is-picked { border-color: var(--pine); background: color-mix(in srgb, var(--pine) 12%, transparent); }
 
 /* The game */
 .v-turn { text-align: center; padding: 22px 20px; margin-bottom: 20px; border-radius: 24px; background: var(--surface); border: 1px solid var(--rule); }
@@ -145,9 +155,9 @@
 .v-prompt-q { margin: 0 0 6px; font-size: clamp(20px, 3.4vw, 26px); font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
 .v-prompt p:last-child { margin: 0; }
 .v-board { margin-bottom: 24px; }
-.v-wrapped { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px; }
-.v-wrapped-gift { position: relative; display: grid; justify-items: center; gap: 4px; padding: 12px 8px 10px; border-radius: 18px; background: var(--surface); border: 1px solid var(--rule); font: inherit; min-height: 112px; }
-.v-wrapped-gift .v-wrap { width: 68px; }
+.v-wrapped { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+.v-wrapped-gift { position: relative; display: grid; justify-items: center; gap: 4px; padding: 12px 8px 10px; border-radius: 18px; background: var(--surface); border: 1px solid var(--rule); font: inherit; min-height: 130px; align-content: start; }
+.v-wrapped-gift .v-wrap { width: 82px; }
 button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transition: transform 0.16s ease; }
 @media (hover: hover) { button.v-wrapped-gift:hover { transform: translateY(-4px) rotate(-2deg); } }
 .v-opened { display: grid; gap: 12px; }
