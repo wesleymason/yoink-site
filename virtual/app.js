@@ -587,8 +587,8 @@ function lobby() {
             h('span', { class: 'v-start-note' }, enough ? `${ready} players are ready. Anyone still adding a gift can join in once it has started.` : `It takes ${R.LIMITS.minPlayers} players with a gift to start.`),
             h('div', { class: 'v-bigview' },
               h('div', { class: 'v-bigview-text' },
-                h('b', {}, 'On a video call?'),
-                h('span', {}, 'It opens in a new tab. Share that tab so everyone can watch.')),
+                h('b', {}, 'Share the big view in your meeting'),
+                h('span', {}, 'It opens in a new tab. That tab is the one to share on your call, so everyone watches the same screen.')),
               h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'))) : null)),
       h('div', { class: 'v-side' },
         myGiftCard(mine, true),
@@ -721,7 +721,8 @@ function gameScreen() {
           up && up !== me ? h('button', { class: 'button small v-sky', type: 'button', onclick: () => { S.playingFor = !S.playingFor; render(); } },
             S.playingFor ? 'Stop playing for them' : `Play for ${nameOf(game, up)}`) : null,
           h('button', { class: 'button small v-ghost', type: 'button', onclick: () => act('undo') }, 'Undo the last move'),
-          h('a', { class: 'button small v-ghost', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'),
+          h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'),
+          h('span', { class: 'v-host-note' }, 'The big view is the tab to share in your meeting.'),
           confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end'))) : null)),
     me ? deviceLink() : null,
   ];
@@ -762,6 +763,17 @@ function recap() {
   ];
 }
 
+// The big view's end screen: one card a player, large enough to read on a shared screen.
+function resultCards(game) {
+  return h('ul', { class: 'v-results' }, game.gifts.filter((g) => g.holder).map((g) => h('li', { class: 'v-result' },
+    giftWrap(g),
+    h('b', { class: 'v-result-name' }, nameOf(game, g.holder)),
+    h('span', { class: 'v-result-gift' }, g.title),
+    g.note ? h('span', { class: 'v-muted' }, g.note) : null,
+    h('span', { class: 'v-chip' }, g.giver === g.holder ? 'Their own gift' : `From ${nameOf(game, g.giver)}`),
+    outLink(g.link, 'See it'))));
+}
+
 // The view to share on the call. No buttons: it only shows.
 function present() {
   const { game } = S.view;
@@ -775,10 +787,14 @@ function present() {
       h('p', { class: 'v-muted' }, `${game.players.filter((p) => p.ready).length} of ${game.players.length} have wrapped a gift`));
   }
   if (game.phase === 'done') {
+    const unopened = game.gifts.filter((g) => !g.holder).length;
     return h('section', { class: 'v-present' },
+      h('img', { class: 'v-mascot', src: '../assets/img/mascot.svg', alt: '', width: 150, height: 140 }),
       h('p', { class: 'v-eyebrow' }, game.name),
       h('h1', {}, "That's the game!"),
-      recapList(game));
+      h('p', { class: 'v-lede' }, 'Here is who got what.'),
+      resultCards(game),
+      unopened ? h('p', { class: 'v-muted v-results-note' }, `${unopened} ${unopened === 1 ? 'gift was' : 'gifts were'} never opened.`) : null);
   }
   const [headline, detail] = turnBanner(game, null);
   const none = { open: [], steal: [], swap: [], keep: false };
