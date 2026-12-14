@@ -105,6 +105,12 @@ export function createService({ rules: R, store }) {
       return { state: R.setRules(state, body.rules) };
     }),
 
+    // The organizer says whether they are playing or only hosting.
+    role: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.setHostRole(state, Boolean(body.playing)) };
+    }),
+
     kick: (body) => change(body.code, body.token, (state, me) => {
       needHost(state, me);
       return { state: R.removePlayer(state, body.player), dropSeat: body.player };

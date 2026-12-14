@@ -101,6 +101,10 @@ export function newGame({ name, hostName, rules } = {}) {
     rules: cleanRules(rules),
     phase: 'lobby',
     host: null,
+    // The organizer starts out as a player. hostPlays: null until they choose, false once they
+    // say they are only hosting (they then leave `players`), true once they say they are playing.
+    hostName: '',
+    hostPlays: null,
     players: [],
     gifts: [],
     order: [],
@@ -114,7 +118,31 @@ export function newGame({ name, hostName, rules } = {}) {
   };
   const { state: withHost, id } = addPlayer(state, hostName);
   withHost.host = id;
+  withHost.hostName = player(withHost, id).name;
   return withHost;
+}
+
+// The organizer chooses, before the game starts, between playing and only hosting. A host who
+// only hosts brings no gift and takes no turn: they leave the list of players, and a gift they
+// had added goes with them. Choosing to play puts them back.
+export function setHostRole(input, playing) {
+  const state = clone(input);
+  if (state.phase !== 'lobby') fail('That can only change before the game starts.');
+  const name = state.hostName || player(state, state.host)?.name || 'The organizer';
+  if (playing) {
+    if (!player(state, state.host)) {
+      if (state.players.length >= LIMITS.maxPlayers) fail(`This game is full (${LIMITS.maxPlayers} players).`);
+      state.players.unshift({ id: state.host, name });
+    }
+    state.hostPlays = true;
+    return state;
+  }
+  state.hostName = name;
+  state.players = state.players.filter((p) => p.id !== state.host);
+  state.gifts = state.gifts.filter((g) => g.giver !== state.host);
+  state.order = [];
+  state.hostPlays = false;
+  return state;
 }
 
 export function player(state, id) {
@@ -166,6 +194,7 @@ export function renamePlayer(input, playerId, name) {
   const state = clone(input);
   const p = player(state, playerId) ?? fail("That player isn't in this game.");
   p.name = text(name, LIMITS.playerName, 'Your name', true);
+  if (playerId === state.host) state.hostName = p.name;
   return state;
 }
 
@@ -421,6 +450,9 @@ export function publicView(state) {
     rules: state.rules,
     phase: state.phase,
     host: state.host,
+    // A game made before the organizer could only host has neither field: its host is a player.
+    hostName: state.hostName || player(state, state.host)?.name || '',
+    hostPlays: state.hostPlays === undefined ? true : state.hostPlays,
     players: state.players.map((p) => ({ id: p.id, name: p.name, ready: Boolean(giftFrom(state, p.id)) })),
     order: state.order,
     round: state.round,

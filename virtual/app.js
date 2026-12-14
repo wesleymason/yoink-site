@@ -18,6 +18,7 @@ const S = {
   editingGift: false,
   editingRules: false, // the organizer changing the rules in the lobby
   playingFor: false,  // the organizer taking the current player's turn
+  choseToPlay: false, // the organizer picked "Playing" on this device and hasn't added a gift yet
   mounted: null,
   dealtAt: 0,         // when a newly drawn turn order arrived, so the list can deal itself in
 };
@@ -242,7 +243,8 @@ function celebrate(before, next) {
 
 // ---------- words ----------
 
-const nameOf = (game, id) => game.players.find((p) => p.id === id)?.name ?? 'Someone';
+// An organizer who only hosts isn't in the list of players; their name travels with the game.
+const nameOf = (game, id) => game.players.find((p) => p.id === id)?.name ?? (id === game.host && game.hostName ? game.hostName : 'Someone');
 const giftOf = (game, id) => game.gifts.find((g) => g.id === id);
 
 function sentence(game, entry) {
@@ -322,10 +324,14 @@ function screenKey() {
   if (!S.code) return 'landing';
   if (S.missing) return 'missing';
   if (!S.view) return 'loading';
-  const { game, me, mine } = S.view;
+  const { game, me, mine, host } = S.view;
   if (S.present) return 'present';
   const open = game.phase === 'lobby' || game.phase === 'playing';
   if (!me && open) return 'join';
+  // The organizer first says whether they are playing. One who only hosts gets the follow-along
+  // screen, with the controls under it, for the whole game.
+  if (host && game.phase === 'lobby' && game.hostPlays === null && !mine && !S.choseToPlay) return 'role';
+  if (host && game.hostPlays === false) return game.phase === 'lobby' && S.editingRules ? 'rules' : 'hosting';
   if (me && open && (!mine || S.editingGift)) return 'gift';
   if (game.phase === 'lobby' && S.view.host && S.editingRules) return 'rules';
   if (game.phase === 'lobby') return 'lobby';
@@ -336,6 +342,7 @@ function screenKey() {
 function render() {
   const key = screenKey();
   document.body.dataset.screen = key;
+  document.body.classList.toggle('v-presenting', S.present || key === 'hosting');
   if (S.view) {
     const { game, me } = S.view;
     const myTurn = me && game.current === me && (game.phase === 'playing' || game.phase === 'finalSwap');
@@ -345,7 +352,7 @@ function render() {
   if (['join', 'gift', 'rules', 'landing'].includes(key) && S.mounted === key) return;
   if (S.mounted !== key) window.scrollTo(0, 0);
   S.mounted = key;
-  const screens = { landing, missing, loading, join: joinScreen, gift: giftScreen, rules: rulesScreen, lobby, game: gameScreen, recap, present };
+  const screens = { landing, missing, loading, join: joinScreen, role: roleScreen, hosting: hostingScreen, gift: giftScreen, rules: rulesScreen, lobby, game: gameScreen, recap, present };
   app.replaceChildren(...[screens[key]()].flat().filter(Boolean));
 }
 
@@ -582,7 +589,14 @@ function giftScreen() {
       h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Wrap it'), picker),
       game.rules.priceLimit ? h('p', { class: 'v-note' }, `Price limit: ${game.rules.priceLimit}`) : null,
       h('button', { class: 'button v-wide v-pine', type: 'submit' }, mine ? 'Save' : 'Wrap it up'),
-      mine ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = false; S.mounted = null; render(); } }, 'Cancel') : null),
+      mine ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = false; S.mounted = null; render(); } }, 'Cancel') : null,
+      // The organizer can still go back: to the choice, or to only hosting if they came from there.
+      !mine && S.view.host && game.phase === 'lobby'
+        ? h('button', { class: 'v-text-button', type: 'button', onclick: async () => {
+          S.choseToPlay = false;
+          S.mounted = null;
+          if (game.hostPlays === null) render(); else await act('role', { playing: false });
+        } }, 'Back') : null),
   ];
 }
 
@@ -606,11 +620,14 @@ function rulesScreen() {
   ];
 }
 
+async function copyGameLink() {
+  const url = gameLink(S.code);
+  try { await navigator.clipboard.writeText(url); toast('Link copied!', 'good'); } catch { toast(url); }
+}
+
 function shareCard(game) {
   const url = gameLink(S.code);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(url); toast('Link copied!', 'good'); } catch { toast(url); }
-  };
+  const copy = copyGameLink;
   // The share sheet is a phone and tablet thing; a computer has one too, but Copy the link does the job there.
   const touchDevice = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
   const share = navigator.share && touchDevice ? () => navigator.share({ title: game.name, text: `Join ${game.name}, a virtual white elephant`, url }).catch(() => {}) : null;
@@ -634,8 +651,9 @@ function myGiftCard(mine, canEdit) {
     canEdit ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = true; render(); } }, 'Change') : null);
 }
 
-function lobby() {
-  const { game, me, host, mine } = S.view;
+// Who is in, with the organizer's Shuffle and Start under it.
+function playersCard(showBigView) {
+  const { game, me, host } = S.view;
   const ready = game.players.filter((p) => p.ready).length;
   const enough = ready >= R.LIMITS.minPlayers;
   // The organizer can draw the turn order once everyone here has wrapped a gift.
@@ -648,40 +666,104 @@ function lobby() {
     : drawn ? 'The turn order is set.'
       : canShuffle ? 'Shuffle to draw the turn order for everyone to see.'
         : `${ready} players are ready. Anyone still adding a gift can join in once it has started.`;
+  return h('div', { class: 'v-card' },
+    h('h2', {}, drawn ? 'Turn order' : `Players (${game.players.length})`),
+    game.players.length ? null : h('div', { class: 'v-muted' }, 'Nobody has joined yet.'),
+    h('ul', { class: `v-players${drawn ? ' is-drawn' : ''}${dealing ? ' is-dealing' : ''}` }, listed.map((p, index) => h('li', { style: `--i:${index}` },
+      drawn ? h('span', { class: 'v-order-n' }, game.order.includes(p.id) ? index + 1 : '') : null,
+      h('span', { class: 'v-avatar' }, p.name.slice(0, 1).toUpperCase()),
+      h('span', { class: 'v-player-name' }, p.name, p.id === me ? ' (you)' : '', p.id === game.host ? h('span', { class: 'v-chip' }, 'Organizer') : null),
+      h('span', { class: `v-chip ${p.ready ? 'v-chip-ready' : 'v-chip-wait'}` }, p.ready ? 'Gift wrapped' : 'Adding a gift'),
+      host && p.id !== me ? confirmButton('v-text-button', 'Remove', `Remove ${p.name}?`, () => act('kick', { player: p.id })) : null))),
+    host ? h('div', { class: 'v-start' },
+      canShuffle && !drawn ? h('button', { class: 'button v-wide v-plum', type: 'button', onclick: (event) => working(event.currentTarget, () => act('shuffle')) }, 'Shuffle the order') : null,
+      h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
+      drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
+      h('span', { class: 'v-start-note' }, startNote),
+      showBigView ? h('div', { class: 'v-bigview' },
+        h('div', { class: 'v-bigview-text' },
+          h('span', { class: 'v-bigview-icon', 'aria-hidden': 'true', html: MONITOR_ICON }),
+          h('b', {}, 'The tab to share on your call')),
+        h('a', { class: 'button small v-sky v-wide', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view')) : null) : null);
+}
+
+function rulesCard() {
+  const { game, host } = S.view;
+  return h('div', { class: 'v-card' },
+    h('h2', {}, 'The rules'),
+    h('ul', { class: 'v-rules' }, ruleLines(game.rules).map((line) => h('li', {}, line))),
+    h('div', { class: 'v-row' },
+      outLink(game.rules.callLink, 'Join the call', 'button small v-sky'),
+      host ? h('button', { class: 'button small v-ghost', type: 'button', onclick: () => { S.editingRules = true; render(); } }, 'Change the rules') : null));
+}
+
+function lobby() {
+  const { game, host, mine } = S.view;
   return [
     hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
     // One column: getting people in and starting, then this player's gift and the rules.
     h('div', { class: 'v-columns v-columns-lobby' },
-      h('div', { class: 'v-side' },
-        shareCard(game),
-        h('div', { class: 'v-card' },
-          h('h2', {}, drawn ? 'Turn order' : `Players (${game.players.length})`),
-          h('ul', { class: `v-players${drawn ? ' is-drawn' : ''}${dealing ? ' is-dealing' : ''}` }, listed.map((p, index) => h('li', { style: `--i:${index}` },
-            drawn ? h('span', { class: 'v-order-n' }, game.order.includes(p.id) ? index + 1 : '') : null,
-            h('span', { class: 'v-avatar' }, p.name.slice(0, 1).toUpperCase()),
-            h('span', { class: 'v-player-name' }, p.name, p.id === me ? ' (you)' : '', p.id === game.host ? h('span', { class: 'v-chip' }, 'Organizer') : null),
-            h('span', { class: `v-chip ${p.ready ? 'v-chip-ready' : 'v-chip-wait'}` }, p.ready ? 'Gift wrapped' : 'Adding a gift'),
-            host && p.id !== me ? confirmButton('v-text-button', 'Remove', `Remove ${p.name}?`, () => act('kick', { player: p.id })) : null))),
-          host ? h('div', { class: 'v-start' },
-            canShuffle && !drawn ? h('button', { class: 'button v-wide v-plum', type: 'button', onclick: (event) => working(event.currentTarget, () => act('shuffle')) }, 'Shuffle the order') : null,
-            h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
-            drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
-            h('span', { class: 'v-start-note' }, startNote),
-            h('div', { class: 'v-bigview' },
-              h('div', { class: 'v-bigview-text' },
-                h('span', { class: 'v-bigview-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>' }),
-                h('b', {}, 'The tab to share on your call')),
-              h('a', { class: 'button small v-sky v-wide', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'))) : null)),
-      h('div', { class: 'v-side' },
-        myGiftCard(mine, true),
-        h('div', { class: 'v-card' },
-          h('h2', {}, 'The rules'),
-          h('ul', { class: 'v-rules' }, ruleLines(game.rules).map((line) => h('li', {}, line))),
-          h('div', { class: 'v-row' },
-            outLink(game.rules.callLink, 'Join the call', 'button small v-sky'),
-            host ? h('button', { class: 'button small v-ghost', type: 'button', onclick: () => { S.editingRules = true; render(); } }, 'Change the rules') : null)))),
+      h('div', { class: 'v-side' }, shareCard(game), playersCard(true)),
+      h('div', { class: 'v-side' }, myGiftCard(mine, true), rulesCard())),
     deviceLink(),
   ];
+}
+
+// ---------- the organizer: playing, or only hosting ----------
+
+const MONITOR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>';
+
+// Right after creating a game, the organizer says which they are.
+function roleScreen() {
+  const { game } = S.view;
+  return [
+    hero(game.name, 'Are you hosting or playing?', true),
+    h('div', { class: 'v-choices' },
+      h('div', { class: 'v-card v-choice' },
+        h('span', { class: 'v-choice-art v-choice-icon', 'aria-hidden': 'true', html: MONITOR_ICON }),
+        h('h2', {}, 'Hosting'),
+        h('span', { class: 'v-muted' }, 'Run the game and share your screen. No gift needed.'),
+        h('button', { class: 'button v-wide v-sky', type: 'button', onclick: (event) => working(event.currentTarget, () => act('role', { playing: false })) }, 'Hosting')),
+      h('div', { class: 'v-card v-choice' },
+        wrapEl('berry-box', 'v-wrap v-choice-art'),
+        h('h2', {}, 'Playing'),
+        h('span', { class: 'v-muted' }, 'Add a gift and take turns like everyone else.'),
+        h('button', { class: 'button v-wide', type: 'button', onclick: () => { S.choseToPlay = true; render(); } }, 'Playing'))),
+  ];
+}
+
+// The organizer's controls while a game is being played.
+function organizerCard(showBigView) {
+  const { game, me } = S.view;
+  const up = game.current;
+  return h('div', { class: 'v-card v-host' },
+    h('h2', {}, 'Organizer'),
+    h('div', { class: 'v-host-row' },
+      up && up !== me ? h('button', { class: `button small ${S.playingFor ? 'v-sky' : 'v-pine'}`, type: 'button', onclick: () => { S.playingFor = !S.playingFor; render(); } },
+        S.playingFor ? 'Stop playing for them' : `Play for ${nameOf(game, up)}`) : null,
+      h('button', { class: 'button small v-ghost', type: 'button', onclick: () => act('undo') }, 'Undo the last move')),
+    showBigView ? h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view') : null,
+    showBigView ? h('span', { class: 'v-host-note' }, 'The tab to share on your call') : null,
+    confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end')));
+}
+
+// An organizer who only hosts sees the follow-along screen (the one to share on the call) with
+// their controls under it.
+function hostingScreen() {
+  const { game } = S.view;
+  const below = game.phase === 'lobby' ? [
+    playersCard(false),
+    rulesCard(),
+    h('div', { class: 'v-device' }, 'Want to play too? ',
+      h('button', { class: 'v-text-button', type: 'button', onclick: () => act('role', { playing: true }) }, 'Add your gift')),
+  ] : game.phase === 'done' ? [
+    h('div', { class: 'v-after' },
+      h('button', { class: 'v-text-button', type: 'button', onclick: () => act('undo') }, 'Undo the last move'),
+      h('div', { class: 'v-after-row' },
+        h('button', { class: 'button', type: 'button', onclick: shareRecap }, 'Share recap'),
+        h('a', { class: 'button v-sky', href: location.pathname }, 'Set up another game'))),
+  ] : [organizerCard(false)];
+  return [present(true), h('div', { class: 'v-hostpanel' }, below), deviceLink()];
 }
 
 function orderStrip(game) {
@@ -799,15 +881,7 @@ function gameScreen() {
         h('div', { class: 'v-card' }, h('h2', {}, 'Turn order'), orderStrip(game)),
         h('div', { class: 'v-card' }, h('h2', {}, 'What happened'), logList(game, 8) ?? h('p', { class: 'v-muted' }, 'Nothing yet.')),
         myGiftCard(mine && !game.gifts.find((g) => g.id === mine.id)?.opened ? mine : null, true),
-        host ? h('div', { class: 'v-card v-host' },
-          h('h2', {}, 'Organizer'),
-          h('div', { class: 'v-host-row' },
-            up && up !== me ? h('button', { class: `button small ${S.playingFor ? 'v-sky' : 'v-pine'}`, type: 'button', onclick: () => { S.playingFor = !S.playingFor; render(); } },
-              S.playingFor ? 'Stop playing for them' : `Play for ${nameOf(game, up)}`) : null,
-            h('button', { class: 'button small v-ghost', type: 'button', onclick: () => act('undo') }, 'Undo the last move')),
-          h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view'),
-          h('span', { class: 'v-host-note' }, 'The tab to share on your call'),
-          confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end'))) : null)),
+        host ? organizerCard(true) : null)),
     me ? deviceLink() : null,
   ];
 }
@@ -859,7 +933,7 @@ function resultCards(game) {
 }
 
 // The view to share on the call. No buttons: it only shows.
-function present() {
+function present(hosting = false) {
   const { game } = S.view;
   if (game.phase === 'lobby') {
     const drawn = game.order.length > 0;
@@ -870,9 +944,11 @@ function present() {
       h('h1', {}, game.name),
       h('p', { class: 'v-present-join' }, 'Join at ', h('b', {}, `${location.host}${location.pathname}`), ' with the code'),
       h('p', { class: 'v-code v-code-big' }, S.code),
-      h('ul', { class: `v-present-players${dealing ? ' is-dealing' : ''}` }, listed.map((p, index) => h('li', { class: p.ready ? 'is-ready' : '', style: `--i:${index}` },
+      // The organizer's own copy lists the players in a card below, with the link to copy here.
+      hosting ? h('div', { class: 'v-present-copy' }, h('button', { class: 'button small', type: 'button', onclick: copyGameLink }, 'Copy the link')) : null,
+      hosting ? null : h('ul', { class: `v-present-players${dealing ? ' is-dealing' : ''}` }, listed.map((p, index) => h('li', { class: p.ready ? 'is-ready' : '', style: `--i:${index}` },
         drawn && game.order.includes(p.id) ? h('span', { class: 'v-order-n' }, index + 1) : null, p.name))),
-      h('p', { class: 'v-muted' }, drawn ? 'The turn order is set.' : `${game.players.filter((p) => p.ready).length} of ${game.players.length} have wrapped a gift`));
+      hosting ? null : h('p', { class: 'v-muted' }, drawn ? 'The turn order is set.' : `${game.players.filter((p) => p.ready).length} of ${game.players.length} have wrapped a gift`));
   }
   if (game.phase === 'done') {
     const unopened = game.gifts.filter((g) => !g.holder).length;
@@ -886,13 +962,19 @@ function present() {
   }
   const [headline, detail] = turnBanner(game, null);
   const none = { open: [], steal: [], swap: [], keep: false };
+  // The organizer's copy can take the turn of whoever is up.
+  const actor = hosting ? actingAs() : null;
+  const options = actor ? R.legal(game, actor, null) : none;
   return h('section', { class: 'v-present' },
     h('p', { class: 'v-eyebrow' }, game.name),
     h('h1', {}, headline),
     h('p', { class: 'v-lede' }, detail),
     promptCard(game, null),
+    actor ? h('div', { class: 'v-present-acting' },
+      h('span', { class: 'v-chip v-chip-wait' }, `You are playing for ${nameOf(game, actor)}`),
+      options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: (event) => working(event.currentTarget, () => act('move', { type: 'keep', as: actor })) }, 'Keep their gift') : null) : null,
     h('div', { class: 'v-columns v-columns-game' },
-      h('div', {}, giftBoard(game, none, null, null)),
+      h('div', {}, giftBoard(game, options, actor, null)),
       h('aside', { class: 'v-side' },
         h('div', { class: 'v-card' }, h('h2', {}, 'Turn order'), orderStrip(game)),
         h('div', { class: 'v-card' }, h('h2', {}, 'What happened'), logList(game, 6) ?? h('p', { class: 'v-muted' }, 'Nothing yet.')))));

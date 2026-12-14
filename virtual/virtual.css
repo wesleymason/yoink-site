@@ -132,6 +132,15 @@
 .v-choice .button { margin-top: 16px; }
 .v-choice-art { width: 84px; }
 .v-setup { max-width: 600px; }
+.v-choice-icon { display: grid; place-items: center; height: 84px; color: var(--sky); }
+.v-choice-icon svg { width: 72px; height: 72px; }
+/* Under the follow-along screen, the controls of an organizer who only hosts. */
+.v-hostpanel { display: grid; gap: 24px; max-width: 600px; margin: 28px auto 0; text-align: left; }
+.v-hostpanel .v-card { padding: 26px 28px; }
+.v-hostpanel .v-after { margin-top: 0; }
+.v-present-copy { margin: 4px 0 8px; }
+.v-present-acting { display: grid; justify-items: center; gap: 12px; margin: 0 0 22px; }
+.v-present-acting .v-chip { font-size: 16px; padding: 6px 14px; }
 .v-rules { margin: 0; padding-left: 20px; color: #3A3550; }
 .v-rules li { margin-bottom: 8px; line-height: 1.45; }
 .v-rules li:last-child { margin-bottom: 0; }
@@ -264,7 +273,7 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 @keyframes v-toast-up { from { transform: translate(-50%, calc(100% + 40px)); } to { transform: translateX(-50%); } }
 
 /* The big view for a video call: no site chrome, larger type. */
-.v-presenting .site-footer, .v-presenting .v-header-tag { display: none; }
+.v-presenting .v-header-tag { display: none; }
 .v-presenting .wrap { max-width: 1320px; }
 .v-present { text-align: center; }
 .v-present h1 { font-size: clamp(44px, 6vw, 76px); }

@@ -463,3 +463,73 @@ test('the server lets only the organizer shuffle', async () => {
   const started = await service.handle({ action: 'start', code: made.code, token: tokens[0] });
   assert.deepEqual(started.body.game.order, drawn.body.game.order);
 });
+
+test('an organizer who only hosts brings no gift and takes no turn', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Amy' });
+  const host = state.host;
+  assert.equal(state.hostPlays, null);
+  assert.equal(R.publicView(state).hostPlays, null);
+  assert.equal(R.publicView(state).hostName, 'Amy');
+  state = R.setGift(state, host, { title: 'Changed my mind' });
+  for (const name of ['Ben', 'Cy', 'Di']) state = R.addPlayer(state, name).state;
+  state = R.setHostRole(state, false);
+  assert.equal(state.hostPlays, false);
+  assert.deepEqual(state.players.map((p) => p.name), ['Ben', 'Cy', 'Di']);
+  assert.equal(state.gifts.length, 0);
+  assert.equal(state.host, host);
+  assert.equal(R.publicView(state).hostName, 'Amy');
+  // They can't add a gift while only hosting.
+  assert.throws(() => R.setGift(state, host, { title: 'Sneaky' }), /isn't in this game/);
+  for (const p of state.players) state = R.setGift(state, p.id, { title: `${p.name}'s gift` });
+  // Everyone playing has wrapped a gift, so the order can be drawn without the host.
+  state = R.drawOrder(state, inOrder);
+  assert.equal(state.order.length, 3);
+  assert.ok(!state.order.includes(host));
+  const started = R.start(state, inOrder);
+  assert.ok(!started.order.includes(host));
+  assert.deepEqual(R.legal(started, host), { open: [], steal: [], swap: [], keep: false });
+  assert.throws(() => R.setHostRole(started, true), /before the game starts/);
+});
+
+test('an organizer who was only hosting can decide to play', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Amy' });
+  const host = state.host;
+  state = R.addPlayer(state, 'Ben').state;
+  state = R.setHostRole(state, false);
+  state = R.setHostRole(state, true);
+  assert.equal(state.hostPlays, true);
+  assert.deepEqual(state.players.map((p) => p.name), ['Amy', 'Ben']);
+  assert.equal(state.players[0].id, host);
+  state = R.setGift(state, host, { title: 'A gift after all' });
+  assert.equal(R.giftFrom(state, host).title, 'A gift after all');
+  // A game made before this choice existed has neither field: its host is a player.
+  const old = R.newGame({ name: 'Old', hostName: 'Ana' });
+  delete old.hostName;
+  delete old.hostPlays;
+  assert.equal(R.publicView(old).hostPlays, true);
+  assert.equal(R.publicView(old).hostName, 'Ana');
+});
+
+test('the server keeps a hosting-only organizer in charge', async () => {
+  const service = createService({ rules: R, store: memoryStore() });
+  const made = (await service.handle({ action: 'create', name: 'Swap', hostName: 'Amy' })).body;
+  const tokens = [];
+  for (const name of ['Ben', 'Cy', 'Di']) tokens.push((await service.handle({ action: 'join', code: made.code, name })).body.token);
+  assert.equal((await service.handle({ action: 'role', code: made.code, token: tokens[0], playing: false })).status, 400);
+  const hosting = (await service.handle({ action: 'role', code: made.code, token: made.token, playing: false })).body;
+  assert.equal(hosting.host, true);
+  assert.equal(hosting.mine, null);
+  assert.equal(hosting.game.hostPlays, false);
+  assert.equal(hosting.game.players.length, 3);
+  for (const token of tokens) await service.handle({ action: 'gift', code: made.code, token, gift: { title: 'A gift' } });
+  const started = (await service.handle({ action: 'start', code: made.code, token: made.token })).body;
+  assert.equal(started.game.phase, 'playing');
+  // The organizer plays a turn for whoever is up, then undoes it and ends the game.
+  const up = started.game.current;
+  const gift = started.game.gifts[0].id;
+  const moved = await service.handle({ action: 'move', code: made.code, token: made.token, as: up, type: 'open', gift });
+  assert.ok(moved.status === 200 || /brought/.test(moved.body.error));
+  assert.equal((await service.handle({ action: 'end', code: made.code, token: made.token })).body.game.phase, 'done');
+  const seen = (await service.handle({ action: 'view', code: made.code, token: made.token })).body;
+  assert.equal(seen.host, true);
+});
