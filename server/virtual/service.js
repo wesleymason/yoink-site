@@ -110,6 +110,11 @@ export function createService({ rules: R, store }) {
       return { state: R.removePlayer(state, body.player), dropSeat: body.player };
     }),
 
+    shuffle: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.drawOrder(state) };
+    }),
+
     start: (body) => change(body.code, body.token, (state, me) => {
       needHost(state, me);
       return { state: R.start(state), history: [] };

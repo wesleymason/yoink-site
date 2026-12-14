@@ -19,6 +19,7 @@ const S = {
   editingRules: false, // the organizer changing the rules in the lobby
   playingFor: false,  // the organizer taking the current player's turn
   mounted: null,
+  dealtAt: 0,         // when a newly drawn turn order arrived, so the list can deal itself in
 };
 
 // ---------- small helpers ----------
@@ -144,6 +145,37 @@ const giftWrap = (gift, cls) => wrapEl(gift.wrap, cls, gift.size ?? 'medium');
 
 // ---------- talking to the server ----------
 
+// The pressed button shows a spinner the instant it is pressed and can't be pressed twice.
+// `run` returns 'leaving' when the page is about to change, so the spinner stays until it does.
+async function working(button, run) {
+  if (!button || button.classList.contains('is-working')) return;
+  button.classList.add('is-working');
+  button.setAttribute('aria-busy', 'true');
+  let leaving = false;
+  try {
+    leaving = (await run()) === 'leaving';
+  } finally {
+    if (!leaving) {
+      button.classList.remove('is-working');
+      button.removeAttribute('aria-busy');
+    }
+  }
+}
+const pressed = (event) => event.submitter ?? event.target.querySelector('[type="submit"]');
+
+// A game this device just made is handed to the game page, so it opens without asking again.
+const BOOT = 'yoink.virtual.boot';
+function handOver(code, view) {
+  try { sessionStorage.setItem(BOOT, JSON.stringify({ code, view: { v: view.v, game: view.game, me: view.me, host: view.host, mine: view.mine } })); } catch { /* private mode */ }
+}
+function handedOver(code) {
+  try {
+    const boot = JSON.parse(sessionStorage.getItem(BOOT) ?? 'null');
+    sessionStorage.removeItem(BOOT);
+    return boot?.code === code && boot.view?.game ? boot.view : null;
+  } catch { return null; }
+}
+
 async function act(action, body = {}) {
   if (S.busy) return null;
   S.busy = true;
@@ -167,8 +199,10 @@ async function poll() {
   if (!S.code) return;
   if (!S.busy) {
     try {
-      const out = await api.view(S.code, S.token, S.view?.v ?? 0);
-      if (out?.game) take(out);
+      const asked = S.token;
+      const out = await api.view(S.code, asked, S.view?.v ?? 0);
+      // An answer asked for before this device had its seat would put it back on the join screen.
+      if (out?.game && asked === S.token) take(out);
     } catch (error) {
       if (!S.view) { S.missing = error.message; render(); return; }
     }
@@ -189,6 +223,7 @@ function take(next) {
     if (isNew) showMoment(next.game, latest);
   }
   if (next.game.current !== before?.game.current) S.playingFor = false;
+  if (before && next.game.phase === 'lobby' && next.game.order.length && next.game.order.join() !== before.game.order.join()) S.dealtAt = Date.now();
   celebrate(before, next);
   render();
 }
@@ -395,12 +430,16 @@ function landing() {
     if (!api.ready) { toast("The game isn't switched on yet. Check back soon."); return; }
     const chosen = rules.read();
     if (!chosen) return;
-    const out = await act('create', { name: name.value, hostName: host.value, rules: chosen });
-    if (!out) return;
-    remember(out.code, out.token);
-    // Counts that a game was made. Nothing about the game goes with it.
-    window.gtag?.('event', 'virtual_game_created');
-    location.assign(gameLink(out.code));
+    await working(pressed(event), async () => {
+      const out = await act('create', { name: name.value, hostName: host.value, rules: chosen });
+      if (!out) return null;
+      remember(out.code, out.token);
+      handOver(out.code, out);
+      // Counts that a game was made. Nothing about the game goes with it.
+      window.gtag?.('event', 'virtual_game_created');
+      location.assign(gameLink(out.code));
+      return 'leaving';
+    });
   }
 
   function join(event) {
@@ -410,7 +449,7 @@ function landing() {
     const fromLink = typed.match(/[?&]g=([A-Za-z0-9]+)/)?.[1];
     const clean = (fromLink ?? typed).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!clean) { code.value = ''; filled(code); return; }
-    location.assign(gameLink(clean));
+    working(pressed(event), async () => { location.assign(gameLink(clean)); return 'leaving'; });
   }
 
   return [
@@ -439,7 +478,7 @@ function landing() {
 }
 
 function loading() {
-  return hero('One moment', 'Finding your game.', true);
+  return [hero('One moment', 'Finding your game.', true), h('div', { class: 'v-spinner', role: 'status', 'aria-label': 'Loading' })];
 }
 
 function missing() {
@@ -455,12 +494,14 @@ function joinScreen() {
   async function join(event) {
     event.preventDefault();
     if (!filled(name)) return;
-    const out = await api.send('join', { code: S.code, name: name.value }).catch((error) => { toast(error.message); return null; });
-    if (!out) return;
-    S.token = out.token;
-    remember(S.code, out.token);
-    S.mounted = null;
-    take(out);
+    await working(pressed(event), async () => {
+      const out = await api.send('join', { code: S.code, name: name.value }).catch((error) => { toast(error.message); return null; });
+      if (!out) return;
+      S.token = out.token;
+      remember(S.code, out.token);
+      S.mounted = null;
+      take(out);
+    });
   }
   const started = game.phase === 'playing';
   return [
@@ -498,11 +539,13 @@ function giftScreen() {
   async function save(event) {
     event.preventDefault();
     if (!filled(title)) return;
-    const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap, size } });
-    if (!out) return;
-    S.editingGift = false;
-    S.mounted = null;
-    render();
+    await working(pressed(event), async () => {
+      const out = await act('gift', { gift: { title: title.value, link: link.value, note: note.value, wrap, size } });
+      if (!out) return;
+      S.editingGift = false;
+      S.mounted = null;
+      render();
+    });
   }
 
   return [
@@ -528,7 +571,7 @@ function rulesScreen() {
     event.preventDefault();
     const chosen = rules.read();
     if (!chosen) return;
-    if (await act('rules', { rules: chosen })) close();
+    await working(pressed(event), async () => { if (await act('rules', { rules: chosen })) close(); });
   }
   return [
     hero('Change the rules', 'They can change until you start the game. Everyone sees the new rules right away.', true),
@@ -569,6 +612,16 @@ function lobby() {
   const { game, me, host, mine } = S.view;
   const ready = game.players.filter((p) => p.ready).length;
   const enough = ready >= R.LIMITS.minPlayers;
+  // The organizer can draw the turn order once everyone here has wrapped a gift.
+  const canShuffle = enough && ready === game.players.length;
+  const drawn = game.order.length > 0;
+  const dealing = drawn && Date.now() - S.dealtAt < 1500;
+  const byId = (id) => game.players.find((p) => p.id === id);
+  const listed = drawn ? [...game.order.map(byId).filter(Boolean), ...game.players.filter((p) => !game.order.includes(p.id))] : game.players;
+  const startNote = !enough ? `It takes ${R.LIMITS.minPlayers} players with a gift to start.`
+    : drawn ? 'The turn order is set.'
+      : canShuffle ? 'Shuffle to draw the turn order for everyone to see.'
+        : `${ready} players are ready. Anyone still adding a gift can join in once it has started.`;
   return [
     hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
     // Left: getting people in and starting. Right: this player's gift and the rules.
@@ -576,15 +629,18 @@ function lobby() {
       h('div', { class: 'v-side' },
         shareCard(game),
         h('div', { class: 'v-card' },
-          h('h2', {}, `Players (${game.players.length})`),
-          h('ul', { class: 'v-players' }, game.players.map((p) => h('li', {},
+          h('h2', {}, drawn ? 'Turn order' : `Players (${game.players.length})`),
+          h('ul', { class: `v-players${drawn ? ' is-drawn' : ''}${dealing ? ' is-dealing' : ''}` }, listed.map((p, index) => h('li', { style: `--i:${index}` },
+            drawn ? h('span', { class: 'v-order-n' }, game.order.includes(p.id) ? index + 1 : '') : null,
             h('span', { class: 'v-avatar' }, p.name.slice(0, 1).toUpperCase()),
             h('span', { class: 'v-player-name' }, p.name, p.id === me ? ' (you)' : '', p.id === game.host ? h('span', { class: 'v-chip' }, 'Organizer') : null),
             h('span', { class: `v-chip ${p.ready ? 'v-chip-ready' : 'v-chip-wait'}` }, p.ready ? 'Gift wrapped' : 'Adding a gift'),
             host && p.id !== me ? confirmButton('v-text-button', 'Remove', `Remove ${p.name}?`, () => act('kick', { player: p.id })) : null))),
           host ? h('div', { class: 'v-start' },
-            h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: () => act('start') }, 'Start the game'),
-            h('span', { class: 'v-start-note' }, enough ? `${ready} players are ready. Anyone still adding a gift can join in once it has started.` : `It takes ${R.LIMITS.minPlayers} players with a gift to start.`),
+            canShuffle && !drawn ? h('button', { class: 'button v-wide v-plum', type: 'button', onclick: (event) => working(event.currentTarget, () => act('shuffle')) }, 'Shuffle the order') : null,
+            h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
+            drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
+            h('span', { class: 'v-start-note' }, startNote),
             h('div', { class: 'v-bigview' },
               h('div', { class: 'v-bigview-text' },
                 h('span', { class: 'v-bigview-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></svg>' }),
@@ -778,13 +834,17 @@ function resultCards(game) {
 function present() {
   const { game } = S.view;
   if (game.phase === 'lobby') {
+    const drawn = game.order.length > 0;
+    const dealing = drawn && Date.now() - S.dealtAt < 1500;
+    const listed = drawn ? [...game.order.map((id) => game.players.find((p) => p.id === id)).filter(Boolean), ...game.players.filter((p) => !game.order.includes(p.id))] : game.players;
     return h('section', { class: 'v-present' },
       h('p', { class: 'v-eyebrow' }, 'Virtual white elephant'),
       h('h1', {}, game.name),
       h('p', { class: 'v-present-join' }, 'Join at ', h('b', {}, `${location.host}${location.pathname}`), ' with the code'),
       h('p', { class: 'v-code v-code-big' }, S.code),
-      h('ul', { class: 'v-present-players' }, game.players.map((p) => h('li', { class: p.ready ? 'is-ready' : '' }, p.name))),
-      h('p', { class: 'v-muted' }, `${game.players.filter((p) => p.ready).length} of ${game.players.length} have wrapped a gift`));
+      h('ul', { class: `v-present-players${dealing ? ' is-dealing' : ''}` }, listed.map((p, index) => h('li', { class: p.ready ? 'is-ready' : '', style: `--i:${index}` },
+        drawn && game.order.includes(p.id) ? h('span', { class: 'v-order-n' }, index + 1) : null, p.name))),
+      h('p', { class: 'v-muted' }, drawn ? 'The turn order is set.' : `${game.players.filter((p) => p.ready).length} of ${game.players.length} have wrapped a gift`));
   }
   if (game.phase === 'done') {
     const unopened = game.gifts.filter((g) => !g.holder).length;
@@ -821,7 +881,8 @@ if (S.code) {
   }
   S.token = S.present ? null : recall(S.code);
   document.body.classList.toggle('v-presenting', S.present);
-  render();
+  const boot = S.token ? handedOver(S.code) : null;
+  if (boot) take(boot); else render();
   poll();
 } else {
   render();

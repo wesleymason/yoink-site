@@ -404,3 +404,62 @@ test('a gift has a box size, medium unless chosen', () => {
   delete state.gifts[0].size;
   assert.equal(R.publicView(state).gifts[0].size, 'medium');
 });
+
+test('the organizer can draw the turn order in the lobby, and starting keeps it', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Ana' });
+  for (const name of ['Ben', 'Cy']) state = R.addPlayer(state, name).state;
+  const [a, b, c] = state.players.map((p) => p.id);
+  state = R.setGift(state, a, { title: 'One' });
+  state = R.setGift(state, b, { title: 'Two' });
+  // Not until everyone has wrapped a gift.
+  assert.throws(() => R.drawOrder(state), /at least 3 players/);
+  state = R.setGift(state, c, { title: 'Three' });
+  assert.equal(R.orderDrawn(state), false);
+  const reversed = (list) => [...list].reverse();
+  state = R.drawOrder(state, reversed);
+  assert.deepEqual(state.order, [c, b, a]);
+  assert.equal(R.orderDrawn(state), true);
+  assert.deepEqual(R.publicView(state).order, [c, b, a]);
+  // Changing a gift that is already in keeps the order; starting keeps it too.
+  state = R.setGift(state, a, { title: 'One, better' });
+  assert.deepEqual(state.order, [c, b, a]);
+  const started = R.start(state, inOrder);
+  assert.deepEqual(started.order, [c, b, a]);
+  assert.equal(started.current, c);
+  assert.throws(() => R.drawOrder(started), /once the game starts/);
+});
+
+test('a drawn order is dropped when the players with a gift change', () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Ana' });
+  for (const name of ['Ben', 'Cy', 'Di']) state = R.addPlayer(state, name).state;
+  const [a, b, c, d] = state.players.map((p) => p.id);
+  for (const id of [a, b, c]) state = R.setGift(state, id, { title: `Gift ${id}` });
+  // Di has joined but not wrapped a gift yet.
+  assert.throws(() => R.drawOrder(state), /everyone has wrapped/);
+  state = R.setGift(state, d, { title: 'Late gift' });
+  state = R.drawOrder(state, inOrder);
+  assert.equal(state.order.length, 4);
+  // Someone new wraps a gift: the order was drawn without them.
+  const joined = R.addPlayer(state, 'Eli');
+  assert.equal(joined.state.order.length, 4);
+  assert.deepEqual(R.setGift(joined.state, joined.id, { title: 'New' }).order, []);
+  // Someone is removed.
+  assert.deepEqual(R.removePlayer(state, d).order, []);
+  // With no order drawn, starting draws one.
+  assert.equal(R.start(R.removePlayer(state, d), inOrder).order.length, 3);
+});
+
+test('the server lets only the organizer shuffle', async () => {
+  const service = createService({ rules: R, store: memoryStore() });
+  const made = (await service.handle({ action: 'create', name: 'Swap', hostName: 'Ana' })).body;
+  const tokens = [made.token];
+  for (const name of ['Ben', 'Cy']) tokens.push((await service.handle({ action: 'join', code: made.code, name })).body.token);
+  for (const token of tokens) await service.handle({ action: 'gift', code: made.code, token, gift: { title: 'A gift' } });
+  const refused = await service.handle({ action: 'shuffle', code: made.code, token: tokens[1] });
+  assert.equal(refused.status, 400);
+  const drawn = await service.handle({ action: 'shuffle', code: made.code, token: tokens[0] });
+  assert.equal(drawn.status, 200);
+  assert.equal(drawn.body.game.order.length, 3);
+  const started = await service.handle({ action: 'start', code: made.code, token: tokens[0] });
+  assert.deepEqual(started.body.game.order, drawn.body.game.order);
+});

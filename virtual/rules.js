@@ -177,6 +177,7 @@ export function removePlayer(input, playerId) {
   if (!player(state, playerId)) fail("That player isn't in this game.");
   state.players = state.players.filter((p) => p.id !== playerId);
   state.gifts = state.gifts.filter((g) => g.giver !== playerId);
+  state.order = [];
   return state;
 }
 
@@ -201,6 +202,8 @@ export function setGift(input, playerId, details = {}) {
     return state;
   }
   state.gifts.push({ id: `g${++state.seq}`, giver: playerId, ...fields, opened: false, holder: null, steals: 0 });
+  // An order drawn in the lobby was drawn without this player, so it no longer stands.
+  if (state.phase === 'lobby') state.order = [];
   if (state.phase === 'playing') {
     state.order.push(playerId);
     state.log.push({ t: 'join', by: playerId });
@@ -219,13 +222,33 @@ export function readyPlayers(state) {
   return state.players.filter((p) => giftFrom(state, p.id));
 }
 
-// `shuffle` takes an array and returns it in a new order, so tests can pass a fixed one.
+// True when the lobby has a turn order that covers exactly the players with a gift.
+export function orderDrawn(state) {
+  const ready = readyPlayers(state).map((p) => p.id);
+  const order = state.order ?? [];
+  return order.length > 0 && order.length === ready.length && ready.every((id) => order.includes(id));
+}
+
+// The organizer draws the turn order in the lobby, for everyone to see, once every player has
+// wrapped a gift. It can be drawn again. `shuffle` takes an array and returns it in a new order,
+// so tests can pass a fixed one.
+export function drawOrder(input, shuffle = shuffled) {
+  const state = clone(input);
+  if (state.phase !== 'lobby') fail('The order is set once the game starts.');
+  const ready = readyPlayers(state).map((p) => p.id);
+  if (ready.length < LIMITS.minPlayers) fail(`It takes at least ${LIMITS.minPlayers} players with a gift to shuffle.`);
+  if (ready.length < state.players.length) fail('Wait until everyone has wrapped a gift, then shuffle.');
+  state.order = shuffle(ready);
+  return state;
+}
+
+// Starting keeps an order drawn in the lobby, and draws one if there isn't one.
 export function start(input, shuffle = shuffled) {
   const state = clone(input);
   if (state.phase !== 'lobby') fail('This game has already started.');
   const ready = readyPlayers(state).map((p) => p.id);
   if (ready.length < LIMITS.minPlayers) fail(`It takes at least ${LIMITS.minPlayers} players with a gift to start.`);
-  state.order = shuffle(ready);
+  if (!orderDrawn(state)) state.order = shuffle(ready);
   state.round = 0;
   state.current = state.order[0];
   state.blocked = null;

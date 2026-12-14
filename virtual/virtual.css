@@ -109,6 +109,12 @@
 .v-note .v-text-button { padding: 0; }
 .v-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .v-busy .button, .v-busy .v-wrapped-gift { pointer-events: none; opacity: 0.7; }
+/* A pressed button that is waiting on the server: its label gives way to a spinner. */
+.button.is-working, .v-busy .button.is-working { position: relative; color: transparent; pointer-events: none; opacity: 1; }
+.button.is-working::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.45); border-top-color: #fff; animation: v-spin 0.7s linear infinite; }
+.button.v-ghost.is-working::after { border-color: color-mix(in srgb, var(--ink) 20%, transparent); border-top-color: var(--ink); }
+.v-spinner { width: 40px; height: 40px; margin: 8px auto 0; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--berry) 22%, transparent); border-top-color: var(--berry); animation: v-spin 0.7s linear infinite; }
+@keyframes v-spin { to { transform: rotate(360deg); } }
 
 .v-steps ol { margin: 0; padding-left: 22px; }
 .v-steps li { margin-bottom: 10px; color: #3A3550; }
@@ -133,6 +139,13 @@
 .v-players li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rule); flex-wrap: wrap; }
 .v-players li:first-child { border-top: 0; }
 .v-players:last-child { margin-bottom: 0; }
+/* A turn order that was just drawn deals itself in, one name after another. */
+.is-dealing > li { animation: v-deal 0.45s cubic-bezier(0.2, 1.2, 0.4, 1) both; animation-delay: calc(var(--i, 0) * 110ms); }
+@keyframes v-deal { from { opacity: 0; transform: translateY(16px) scale(0.94); } to { opacity: 1; transform: none; } }
+.v-players .v-order-n { background: var(--plum); color: #fff; }
+.v-present-players li { display: inline-flex; align-items: center; gap: 8px; }
+.v-present-players .v-order-n { background: var(--plum); color: #fff; }
+.v-start .button + .v-text-button { margin-top: 4px; }
 /* The organizer's start button, with what it is waiting for and the big view link under it. */
 .v-start { display: grid; gap: 10px; text-align: center; padding-top: 18px; border-top: 1px solid var(--rule); }
 .v-start-note { color: var(--ink-muted); font-size: 15px; line-height: 1.45; }
@@ -269,6 +282,6 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v-moment, .v-moment-card, .v-toast { animation: none; }
+  .v-moment, .v-moment-card, .v-toast, .is-dealing > li { animation: none; }
   button.v-wrapped-gift { transition: none; }
 }
