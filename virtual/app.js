@@ -640,7 +640,7 @@ function lobby() {
         : `${ready} players are ready. Anyone still adding a gift can join in once it has started.`;
   return [
     hero(game.name, host ? 'Share the link, wait for everyone to add a gift, then start.' : `Waiting for ${nameOf(game, game.host)} to start the game.`, true),
-    // Left: getting people in and starting. Right: this player's gift and the rules.
+    // One column: getting people in and starting, then this player's gift and the rules.
     h('div', { class: 'v-columns v-columns-lobby' },
       h('div', { class: 'v-side' },
         shareCard(game),

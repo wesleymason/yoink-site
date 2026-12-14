@@ -32,7 +32,8 @@
 
 .v-columns { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 20px; align-items: start; }
 .v-columns-game { grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.8fr); }
-.v-columns-lobby { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+/* The lobby is one column: invite, players, your gift, the rules. */
+.v-columns-lobby { grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 600px; margin-left: auto; margin-right: auto; }
 .v-columns-lobby .v-side { gap: 24px; }
 .v-columns-lobby .v-card { padding: 26px 28px; }
 .v-side { display: grid; gap: 20px; }
