@@ -32,6 +32,9 @@
 
 .v-columns { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 20px; align-items: start; }
 .v-columns-game { grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.8fr); }
+/* A player's game screen is one column at every width, like it is on a phone. */
+.v-columns-stack { grid-template-columns: minmax(0, 1fr); max-width: 600px; margin-left: auto; margin-right: auto; }
+[data-screen="game"] .v-turn { max-width: 600px; margin-left: auto; margin-right: auto; }
 /* The lobby is one column: invite, players, your gift, the rules. */
 .v-columns-lobby { grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 600px; margin-left: auto; margin-right: auto; }
 .v-columns-lobby .v-side { gap: 24px; }

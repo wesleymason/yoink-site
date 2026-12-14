@@ -784,7 +784,8 @@ function gameScreen() {
       actor && actor !== me ? h('p', { class: 'v-chip v-chip-wait' }, `You are playing for ${nameOf(game, actor)}`) : null,
       options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: sendKeep }, actor === me ? 'Keep my gift' : 'Keep their gift') : null,
       outLink(game.rules.callLink, 'Join the call', 'v-link')),
-    h('div', { class: 'v-columns v-columns-game' },
+    // One column at every width: the gifts, then the order, what happened and your gift.
+    h('div', { class: 'v-columns v-columns-stack' },
       h('div', {}, giftBoard(game, options, actor, mine?.id)),
       h('aside', { class: 'v-side' },
         h('div', { class: 'v-card' }, h('h2', {}, 'Turn order'), orderStrip(game)),
