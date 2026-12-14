@@ -775,7 +775,7 @@ function hostingScreen() {
         h('button', { class: 'button', type: 'button', onclick: shareRecap }, 'Share recap'),
         h('a', { class: 'button v-sky', href: location.pathname }, 'Set up another game'))),
   ] : [organizerCard(false)];
-  return [present(true), h('div', { class: 'v-hostpanel' }, below), deviceLink()];
+  return [present(true), h('div', { class: `v-hostpanel${game.phase === 'lobby' || game.phase === 'done' ? '' : ' is-game'}` }, below), deviceLink()];
 }
 
 function orderStrip(game) {
@@ -985,7 +985,8 @@ function present(hosting = false) {
     actor ? h('div', { class: 'v-present-acting' },
       h('span', { class: 'v-chip v-chip-wait' }, `You are playing for ${nameOf(game, actor)}`),
       options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: (event) => working(event.currentTarget, () => act('move', { type: 'keep', as: actor })) }, 'Keep their gift') : null) : null,
-    h('div', { class: 'v-columns v-columns-game' },
+    // The organizer's own copy is one stacked column, like the players' screens.
+    h('div', { class: `v-columns ${hosting ? 'v-columns-stack' : 'v-columns-game'}` },
       h('div', {}, giftBoard(game, options, actor, null)),
       h('aside', { class: 'v-side' },
         h('div', { class: 'v-card' }, h('h2', {}, 'Turn order'), orderStrip(game)),
