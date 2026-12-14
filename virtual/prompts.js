@@ -16,7 +16,6 @@ export const PACKS = [
       'What do you give when you have no idea what to get someone?',
       'What did you buy for yourself this year and call a gift?',
       'Who is the hardest person in your life to shop for?',
-      'What are you hoping is in this pile?',
       'What gift made you say thank you while wondering what it was?',
       'What gift are you still using years later?',
     ],

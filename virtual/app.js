@@ -418,11 +418,23 @@ function rulesFields(rules = R.DEFAULT_RULES) {
   };
 }
 
+// The set-up page asks one thing first: starting a game or joining one. The choice lives in the
+// address (#new, #join), so the browser's back button returns to it.
+const landingMode = () => ({ '#new': 'create', '#join': 'join' })[location.hash] ?? null;
+
+function goLanding(hash) {
+  history.pushState(null, '', hash || location.pathname + location.search);
+  S.mounted = null;
+  render();
+}
+
 function landing() {
+  const mode = landingMode();
+  const back = () => h('button', { class: 'v-text-button', type: 'button', onclick: () => goLanding('') }, 'Back');
   const name = h('input', { type: 'text', maxlength: R.LIMITS.partyName, placeholder: 'Team holiday party', autocomplete: 'off' });
   const host = h('input', { type: 'text', maxlength: R.LIMITS.playerName, placeholder: 'Your first name', autocomplete: 'given-name' });
   const rules = rulesFields();
-  const code = h('input', { type: 'text', maxlength: 60, placeholder: 'Game code or link', autocomplete: 'off' });
+  const code = h('input', { type: 'text', maxlength: 60, placeholder: 'A46H7S', autocomplete: 'off' });
 
   async function create(event) {
     event.preventDefault();
@@ -452,28 +464,42 @@ function landing() {
     working(pressed(event), async () => { location.assign(gameLink(clean)); return 'leaving'; });
   }
 
-  return [
-    hero('Run a virtual white elephant', 'Set up in a minute, share one link, and play on a video call. Everyone opens and steals from their own phone or laptop. Free, with no sign-up.'),
-    h('div', { class: 'v-columns' },
-      h('form', { novalidate: true, class: 'v-card', onsubmit: create },
-        h('h2', {}, 'Set up your game'),
+  if (mode === 'create') {
+    return [
+      hero('Set up your game', 'You get one link to share. Nobody needs an account.', true),
+      h('form', { novalidate: true, class: 'v-card v-narrow v-setup', onsubmit: create },
         field('Party name', name),
         field('Your name', host),
         h('h3', { class: 'v-subhead' }, 'The rules'),
         rules.nodes,
         h('button', { class: 'button v-wide', type: 'submit' }, 'Create the game'),
-        h('p', { class: 'v-note' }, 'You get a link to share. Nobody needs an account. The rules can change until the game starts.')),
-      h('div', { class: 'v-side' },
-        h('form', { novalidate: true, class: 'v-card', onsubmit: join },
-          h('h2', {}, 'Joining a game?'),
-          field('Paste the code or link your organizer sent', code),
-          h('button', { class: 'button v-wide v-sky', type: 'submit' }, 'Join')),
-        h('div', { class: 'v-card v-steps' },
-          h('h2', {}, 'How it works'),
-          h('ol', {},
-            h('li', {}, h('b', {}, 'Share the link. '), 'Everyone opens it, types a name and adds the gift they are giving.'),
-            h('li', {}, h('b', {}, 'Start the call. '), 'Share the big view on Zoom, Teams or Meet so everyone sees the same thing.'),
-            h('li', {}, h('b', {}, 'Open or steal. '), 'Each player takes their turn from their own device. Yoink keeps the order, the steals and the locks.'))))),
+        back()),
+    ];
+  }
+
+  if (mode === 'join') {
+    return [
+      hero('Join a game', 'Paste the code or link your organizer sent.', true),
+      h('form', { novalidate: true, class: 'v-card v-narrow', onsubmit: join },
+        field('Game code or link', code),
+        h('button', { class: 'button v-wide v-sky', type: 'submit' }, 'Join'),
+        back()),
+    ];
+  }
+
+  return [
+    hero('Virtual white elephant', 'Play on a video call. Everyone opens and steals from their own phone or laptop. Free, with no sign-up.'),
+    h('div', { class: 'v-choices' },
+      h('div', { class: 'v-card v-choice' },
+        wrapEl('berry-box', 'v-wrap v-choice-art'),
+        h('h2', {}, 'Start a game'),
+        h('span', { class: 'v-muted' }, 'Set it up in a minute and share one link.'),
+        h('button', { class: 'button v-wide', type: 'button', onclick: () => goLanding('#new') }, 'Start a game')),
+      h('div', { class: 'v-card v-choice' },
+        wrapEl('sky-bag', 'v-wrap v-choice-art'),
+        h('h2', {}, 'Join a game'),
+        h('span', { class: 'v-muted' }, 'Have a code or link from your organizer?'),
+        h('button', { class: 'button v-wide v-sky', type: 'button', onclick: () => goLanding('#join') }, 'Join a game'))),
   ];
 }
 
@@ -886,4 +912,6 @@ if (S.code) {
   poll();
 } else {
   render();
+  // Back and forward move between the choice and its two forms.
+  window.addEventListener('popstate', () => { S.mounted = null; render(); });
 }
