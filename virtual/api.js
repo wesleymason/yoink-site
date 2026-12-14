@@ -1,11 +1,15 @@
-// Talks to the game's server. On this computer (the local test server) everything goes to /api.
-// On the live site, changes go to the server function and the every-few-seconds "anything new?"
-// check goes straight to the database, which answers it more cheaply.
+// Talks to the game's server. On the live site, changes go to the server function and the
+// every-few-seconds "anything new?" check goes straight to the database, which answers it more
+// cheaply. On this computer's test server everything goes to /api instead (add &live=1 to a
+// local address to use the real server from a local page).
 
-const SUPABASE_URL = '';
-const SUPABASE_KEY = '';
+const SUPABASE_URL = 'https://ysezwxeqrfqstteyjxit.supabase.co';
+// A publishable key: it is meant to be in a web page. On its own it can only call the two
+// things below.
+const SUPABASE_KEY = 'sb_publishable_l9_OAqVn35tIFy-56ugPkQ_yDPQ9zlB';
 
-const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const onThisComputer = ['localhost', '127.0.0.1'].includes(location.hostname);
+const local = onThisComputer && !new URLSearchParams(location.search).has('live');
 
 export const ready = local || Boolean(SUPABASE_URL && SUPABASE_KEY);
 
@@ -25,7 +29,8 @@ async function post(url, body, headers = {}) {
   return data;
 }
 
-const keys = () => ({ apikey: SUPABASE_KEY, authorization: `Bearer ${SUPABASE_KEY}` });
+// The key goes in `apikey` only: it isn't a sign-in token, so it must not go in Authorization.
+const keys = () => ({ apikey: SUPABASE_KEY });
 
 // Any change: create, join, gift, rules, kick, start, move, undo, end.
 export function send(action, body = {}) {

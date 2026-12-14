@@ -20,7 +20,15 @@
   <link rel="preload" href="../assets/fonts/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="../assets/styles.css">
   <link rel="stylesheet" href="virtual.css">
-  <script src="/assets/analytics.js" defer></script>
+  <script>
+    // A game in progress loads no analytics. Only the set-up page is counted, like the rest of
+    // the site (and never from a copy of the site running on someone's own computer).
+    if (!/[?&]g=/.test(location.search) && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      var tag = document.createElement('script');
+      tag.src = '/assets/analytics.js';
+      document.head.appendChild(tag);
+    }
+  </script>
 </head>
 <body>
 

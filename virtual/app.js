@@ -44,7 +44,8 @@ const storeKey = (code) => `yoink.virtual.${code}${testSeat ? `.${testSeat}` : '
 const remember = (code, token) => { try { localStorage.setItem(storeKey(code), token); } catch { /* private mode */ } };
 const recall = (code) => { try { return localStorage.getItem(storeKey(code)); } catch { return null; } };
 
-const gameLink = (code) => `${location.origin}${location.pathname}?g=${code}${testSeat ? `&seat=${testSeat}` : ''}`;
+const liveFlag = ['localhost', '127.0.0.1'].includes(location.hostname) && params.has('live') ? '&live=1' : '';
+const gameLink = (code) => `${location.origin}${location.pathname}?g=${code}${testSeat ? `&seat=${testSeat}` : ''}${liveFlag}`;
 
 let toastTimer;
 function toast(message) {
@@ -64,7 +65,7 @@ function safeLink(url) {
 
 function outLink(url, label, cls = 'v-link') {
   const href = safeLink(url);
-  return href ? h('a', { class: cls, href, target: '_blank', rel: 'noopener nofollow' }, label) : null;
+  return href ? h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer nofollow' }, label) : null;
 }
 
 // A button that asks once more before doing something that can't be taken back.
@@ -290,6 +291,8 @@ function landing() {
     });
     if (!out) return;
     remember(out.code, out.token);
+    // Counts that a game was made. Nothing about the game goes with it.
+    window.gtag?.('event', 'virtual_game_created');
     location.assign(gameLink(out.code));
   }
 

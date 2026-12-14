@@ -1,4 +1,5 @@
-// The `virtual` server function (Supabase Edge Function). Not deployed anywhere yet.
+// The `virtual` server function (Supabase Edge Function), deployed with verify_jwt off: there are
+// no accounts, and each device proves its seat with its own secret, which service.js checks.
 //
 // It is the same server logic the local test server runs (service.js over rules.js); the only
 // thing of its own is where games are kept: the virtual_games table from schema.sql.
@@ -12,8 +13,18 @@ const TABLE = 'virtual_games';
 const MAX_BODY = 16 * 1024;
 const ORIGINS = ['https://yoinkparty.com', 'https://www.yoinkparty.com'];
 
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-  auth: { persistSession: false },
+// The project's secret key, which only this function has. Newer projects list their keys by name
+// in SUPABASE_SECRET_KEYS; older ones have the single service key.
+function secretKey(): string {
+  try {
+    const named = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+    if (typeof named?.default === 'string' && named.default) return named.default;
+  } catch { /* fall through to the older key */ }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+}
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKey(), {
+  auth: { persistSession: false, autoRefreshToken: false },
 });
 
 // One per request. It remembers the row it just loaded, so saving can work out the new list of

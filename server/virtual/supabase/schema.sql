@@ -1,4 +1,4 @@
--- Yoink virtual white elephant: database side. Not applied anywhere yet.
+-- Yoink virtual white elephant: database side.
 --
 -- One row per game. The browser never touches the table: it has row level security on and no
 -- policies, so the site's public key can't read or write it. Changes go through the `virtual`
