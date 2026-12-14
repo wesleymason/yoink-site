@@ -203,12 +203,16 @@
     // The invite rides in the link: ?t= on links sent by Yoink 1.4.1 and later, #token on older
     // ones. (iOS strips the fragment when a card launches the App Clip, hence the move.)
     const token = new URLSearchParams(location.search).get("t") || location.hash.slice(1);
+    // The Scan to join code on the host's TV adds &j=1 to the party's link. The guest is in the
+    // room, so the page asks for a name and nothing else. Every other link leaves this false,
+    // and the page is the invite it has always been.
+    const join = new URLSearchParams(location.search).get("j") === "1";
     let invite = null;
     try { invite = token ? decode(token) : null; } catch (e) {}
 
     // Name, date, budget and rules. Run again when the host has published a newer version.
     function fillDetails(inv) {
-      document.title = `You're invited to ${inv.n} · Yoink`;
+      document.title = join ? `Join ${inv.n} · Yoink` : `You're invited to ${inv.n} · Yoink`;
       document.getElementById("name").textContent = inv.n;
       if (inv.d) {
         const [y, m, d] = inv.d.split("-").map(Number);
@@ -237,14 +241,30 @@
       document.getElementById("broken").hidden = false;
     } else {
       fillDetails(invite);
-      document.getElementById("open").href = "yoink://invite#" + token;
+      document.getElementById("open").href = openLink(token);
       document.getElementById("get").href = TESTFLIGHT_URL || APP_STORE_URL;
       // iOS hands a fresh install no link, so a guest who installs from here would open Yoink to
       // nothing. The link rides along on the clipboard; the app's first launch looks for it there.
       document.getElementById("get").addEventListener("click", () => {
-        if (navigator.clipboard) navigator.clipboard.writeText("https://yoinkparty.com/i/?t=" + token).catch(() => {});
+        if (navigator.clipboard) navigator.clipboard.writeText("https://yoinkparty.com/i/?t=" + token + (join ? "&j=1" : "")).catch(() => {});
       });
-      if (isIOS) {
+      if (join && invite.i) {
+        // At the party: the name comes first on every device, iPhone included (the App Clip
+        // card takes it too, when iOS shows one). What to bring and the rules are behind them.
+        document.getElementById("eyebrow").textContent = "Join the party";
+        document.querySelector("#rsvp-form label").textContent = "What's your name?";
+        document.getElementById("rsvp-submit").textContent = "Join the party";
+        document.querySelector("#rsvp-form .rsvp-note").textContent = "Your name goes on the party's player list and shows up on the TV.";
+        document.getElementById("bring").hidden = true;
+        document.getElementById("rules").hidden = true;
+        setupWebRSVP(invite.i);
+        if (isIOS) {
+          const actions = document.getElementById("ios-actions");
+          actions.parentNode.insertBefore(document.getElementById("web-rsvp"), actions);
+          actions.hidden = false;
+          document.getElementById("ios-hint").hidden = false;
+        }
+      } else if (isIOS) {
         document.getElementById("ios-actions").hidden = false;
         document.getElementById("ios-hint").hidden = false;
       } else if (invite.i) {
@@ -256,6 +276,9 @@
       document.getElementById("card").hidden = false;
       if (invite.i) checkForUpdates(invite);
     }
+
+    // "Open the invite": the app's own link, keeping the join mark when the page has it.
+    function openLink(t) { return "yoink://invite" + (join ? "?j=1" : "") + "#" + t; }
 
     // The relay reads what the host's app leaves in CloudKit: the latest version of the invite
     // (a changed date, budget or rules) and a notice if the party was cancelled.
@@ -273,7 +296,7 @@
           if (latest && latest.n && latest.i === original.i) {
             current = latest;
             fillDetails(latest);
-            document.getElementById("open").href = "yoink://invite#" + data.token;
+            document.getElementById("open").href = openLink(data.token);
           }
         } catch (e) {}
       }
@@ -297,14 +320,22 @@
       const storeKey = "yoink-rsvp:" + inviteID;
       let mine = null;
       try { mine = JSON.parse(localStorage.getItem(storeKey) || "null"); } catch (e) {}
+      // Join only: the guest is fixing the name they gave, so the form is back up.
+      let fixingName = false;
 
       function render() {
-        form.hidden = !!mine;
-        done.hidden = !mine;
+        form.hidden = !!mine && !fixingName;
+        done.hidden = !mine || fixingName;
         if (!mine) return;
         document.getElementById("rsvp-icon").className = "rsvp-check" + (mine.isComing ? "" : " out");
         document.getElementById("rsvp-icon").textContent = mine.isComing ? "✓" : "✕";
         document.getElementById("rsvp-title").textContent = mine.isComing ? `You're in, ${mine.name}!` : "You said you can't make it";
+        if (join && mine.isComing) {
+          // At the party nobody is backing out; a misspelled name is the thing to fix.
+          document.getElementById("rsvp-sub").textContent = "Your name shows up on the TV in a few seconds. If it doesn't, ask the host to add you.";
+          document.getElementById("rsvp-toggle").textContent = "Fix my name";
+          return;
+        }
         document.getElementById("rsvp-sub").textContent = mine.isComing ? "You're on the list and added to the game. Reach out to the host for more party details." : "Change your mind any time.";
         document.getElementById("rsvp-toggle").textContent = mine.isComing ? "Can't make it" : "I'll be there after all";
       }
@@ -322,6 +353,7 @@
           if (!res.ok) throw new Error(data.error || "Couldn't save your RSVP.");
           mine = { recordName: data.recordName, name: data.name, isComing: data.isComing };
           try { localStorage.setItem(storeKey, JSON.stringify(mine)); } catch (e) {}
+          fixingName = false;
           render();
         } catch (e) {
           error.textContent = e.message || "Couldn't save your RSVP. Try again.";
@@ -332,7 +364,16 @@
       }
 
       form.addEventListener("submit", ev => { ev.preventDefault(); const n = nameInput.value.trim(); if (n) send(n, true); });
-      document.getElementById("rsvp-toggle").addEventListener("click", () => send(mine.name, !mine.isComing));
+      document.getElementById("rsvp-toggle").addEventListener("click", () => {
+        if (join && mine.isComing) {
+          fixingName = true;
+          nameInput.value = mine.name;
+          render();
+          nameInput.focus();
+          return;
+        }
+        send(mine.name, !mine.isComing);
+      });
       render();
       box.hidden = false;
     }
