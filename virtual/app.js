@@ -603,7 +603,9 @@ function shareCard(game) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); toast('Link copied!', 'good'); } catch { toast(url); }
   };
-  const share = navigator.share ? () => navigator.share({ title: game.name, text: `Join ${game.name}, a virtual white elephant`, url }).catch(() => {}) : null;
+  // The share sheet is a phone and tablet thing; a computer has one too, but Copy the link does the job there.
+  const touchDevice = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+  const share = navigator.share && touchDevice ? () => navigator.share({ title: game.name, text: `Join ${game.name}, a virtual white elephant`, url }).catch(() => {}) : null;
   return h('div', { class: 'v-card v-share' },
     h('h2', {}, 'Invite everyone'),
     h('p', { class: 'v-code' }, S.code),
