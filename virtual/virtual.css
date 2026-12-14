@@ -44,7 +44,20 @@
   background-repeat: no-repeat; background-position: right 18px center; background-size: 16px 16px;
 }
 .v-check { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; font-weight: 700; }
-.v-check input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--pine); flex: none; }
+/* The page draws its own checkbox: a green box with a white tick, a little smaller than the box. */
+.v-check { cursor: pointer; }
+.v-check input {
+  appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 2px 0 0;
+  border: 2px solid var(--v-box); border-radius: 7px; background: var(--bg) center / 11px 11px no-repeat; cursor: pointer;
+  --v-box: color-mix(in srgb, var(--ink-muted) 45%, transparent);
+}
+.v-check input:checked {
+  border-color: var(--pine); background-color: var(--pine);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 8.5l3.5 3.5 7.5-8'/%3E%3C/svg%3E");
+}
+.v-check input:focus { outline: none; border-color: var(--v-box); }
+.v-check input:checked:focus { border-color: var(--pine); }
+.v-check input:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
 .v-wide { width: 100%; }
 /* Buttons in other colors. They press exactly like the site's pink ones: each names its own
