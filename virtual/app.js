@@ -989,8 +989,8 @@ function present(hosting = false) {
     actor ? h('div', { class: 'v-present-acting' },
       h('span', { class: 'v-chip v-chip-wait' }, `You are playing for ${nameOf(game, actor)}`),
       options.keep ? h('button', { class: 'button v-pine', type: 'button', onclick: (event) => working(event.currentTarget, () => act('move', { type: 'keep', as: actor })) }, 'Keep their gift') : null) : null,
-    // The organizer's own copy is one stacked column, like the players' screens.
-    h('div', { class: `v-columns ${hosting ? 'v-columns-stack' : 'v-columns-game'}` },
+    // One stacked column, like the players' screens.
+    h('div', { class: 'v-columns v-columns-stack' },
       h('div', {}, giftBoard(game, options, actor, null)),
       h('aside', { class: 'v-side' },
         h('div', { class: 'v-card' }, h('h2', {}, 'Turn order'), orderStrip(game)),
