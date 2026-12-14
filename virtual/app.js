@@ -676,8 +676,8 @@ function playersCard() {
   const listed = drawn ? [...game.order.map(byId).filter(Boolean), ...game.players.filter((p) => !game.order.includes(p.id))] : game.players;
   const startNote = !enough ? `It takes ${R.LIMITS.minPlayers} players with a gift to start.`
     : drawn ? 'The turn order is set.'
-      : canShuffle ? 'Shuffle to draw the turn order for everyone to see.'
-        : `${ready} players are ready. Anyone still adding a gift can join in once it has started.`;
+      : canShuffle ? 'Shuffle the order, then start.'
+        : 'Shuffle once everyone has wrapped a gift. Remove anyone who is not playing.';
   return h('div', { class: 'v-card' },
     h('h2', {}, drawn ? 'Turn order' : `Players (${game.players.length})`),
     game.players.length ? null : h('div', { class: 'v-muted' }, 'Nobody has joined yet.'),
@@ -689,7 +689,8 @@ function playersCard() {
       host && p.id !== me ? confirmButton('v-text-button', 'Remove', `Remove ${p.name}?`, () => act('kick', { player: p.id })) : null))),
     host ? h('div', { class: 'v-start' },
       canShuffle && !drawn ? h('button', { class: 'button v-wide v-plum', type: 'button', onclick: (event) => working(event.currentTarget, () => act('shuffle')) }, 'Shuffle the order') : null,
-      h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !enough, onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
+      // Start waits for the shuffle, so everyone has seen the order before the first turn.
+      h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !(enough && drawn), onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
       drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
       h('span', { class: 'v-start-note' }, startNote)) : null);
 }
