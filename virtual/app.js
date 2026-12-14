@@ -302,7 +302,8 @@ function showMoment(game, entry) {
       giftWrap(gift, 'v-wrap v-wrap-big'),
       h('p', { class: 'v-moment-who' }, headline),
       h('p', { class: 'v-moment-what' }, gift.title),
-      entry.t !== 'open' ? h('p', { class: 'v-moment-from' }, `from ${nameOf(game, entry.from)}`) : null));
+      // The player it was taken from reads "from you" on their own screen.
+      entry.t !== 'open' ? h('p', { class: 'v-moment-from' }, `from ${S.view?.me && entry.from === S.view.me ? 'you' : nameOf(game, entry.from)}`) : null));
   document.body.append(el);
   clearTimeout(momentTimer);
   momentTimer = setTimeout(() => el.remove(), S.present ? 4500 : 3000);
