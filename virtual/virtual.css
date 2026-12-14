@@ -47,23 +47,24 @@
 .v-check input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--pine); flex: none; }
 
 .v-wide { width: 100%; }
-.button.v-sky { background: var(--sky); box-shadow: 0 5px 0 #2F86DB; }
-.button.v-pine { background: var(--pine); box-shadow: 0 5px 0 #178F60; }
-.button.v-plum { background: var(--plum); box-shadow: 0 5px 0 #6A41C9; }
-.button.small.v-sky { box-shadow: 0 4px 0 #2F86DB; }
-.button.small.v-pine { box-shadow: 0 4px 0 #178F60; }
-.button.small.v-plum { box-shadow: 0 4px 0 #6A41C9; }
-.button.v-ghost, .button.small.v-ghost { background: var(--surface-alt); color: var(--ink); box-shadow: 0 4px 0 var(--rule); }
-.button:disabled { opacity: 0.45; cursor: default; transform: none; filter: none; }
+/* Buttons in other colors. They press exactly like the site's pink ones: each names its own
+   shade, and the resting, hover and pressed shadows below all use it. */
+.button.v-sky { --v-shade: #2F86DB; background: var(--sky); }
+.button.v-pine { --v-shade: #178F60; background: var(--pine); }
+.button.v-plum { --v-shade: #6A41C9; background: var(--plum); }
+.button.v-ghost { --v-shade: var(--rule); background: var(--surface-alt); color: var(--ink); }
+.button:is(.v-sky, .v-pine, .v-plum, .v-ghost) { box-shadow: 0 5px 0 var(--v-shade); }
+.button.small:is(.v-sky, .v-pine, .v-plum, .v-ghost) { box-shadow: 0 4px 0 var(--v-shade); }
 @media (hover: hover) {
-  .button.v-sky:hover { box-shadow: 0 7px 0 #2F86DB; }
-  .button.v-pine:hover { box-shadow: 0 7px 0 #178F60; }
-  .button.v-plum:hover { box-shadow: 0 7px 0 #6A41C9; }
-  .button.small.v-sky:hover { box-shadow: 0 6px 0 #2F86DB; }
-  .button.small.v-plum:hover { box-shadow: 0 6px 0 #6A41C9; }
-  .button.v-ghost:hover, .button.small.v-ghost:hover { box-shadow: 0 6px 0 var(--rule); }
-  .button:disabled:hover { transform: none; box-shadow: 0 5px 0 #178F60; filter: none; }
+  .button:is(.v-sky, .v-pine, .v-plum, .v-ghost):hover { box-shadow: 0 7px 0 var(--v-shade); }
+  .button.small:is(.v-sky, .v-pine, .v-plum, .v-ghost):hover { box-shadow: 0 6px 0 var(--v-shade); }
 }
+.button:is(.v-sky, .v-pine, .v-plum, .v-ghost):active,
+.button.small:is(.v-sky, .v-pine, .v-plum, .v-ghost):active { transform: translateY(4px); box-shadow: 0 1px 0 var(--v-shade); }
+/* A button that can't be used yet doesn't move. */
+.button:disabled, .button:disabled:hover, .button:disabled:active { opacity: 0.45; cursor: default; transform: none; filter: none; box-shadow: 0 5px 0 var(--berry-shade); }
+.button:is(.v-sky, .v-pine, .v-plum, .v-ghost):disabled { box-shadow: 0 5px 0 var(--v-shade); }
+.button.small:is(.v-sky, .v-pine, .v-plum, .v-ghost):disabled { box-shadow: 0 4px 0 var(--v-shade); }
 .v-text-button { border: 0; background: none; font: inherit; font-weight: 800; color: var(--ink-muted); cursor: pointer; padding: 8px 4px; }
 .v-text-button:hover { color: var(--berry-shade); }
 .v-text-button.is-armed { color: var(--berry-shade); }

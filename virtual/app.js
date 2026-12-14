@@ -68,6 +68,18 @@ function outLink(url, label, cls = 'v-link') {
   return href ? h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer nofollow' }, label) : null;
 }
 
+// A form's button, which stays off until everything the form needs has been typed.
+function submitButton(cls, label, ...required) {
+  const el = h('button', { class: cls, type: 'submit' }, label);
+  const check = () => { el.disabled = required.some((input) => !input.value.trim()); };
+  for (const input of required) {
+    input.addEventListener('input', check);
+    input.addEventListener('change', check);
+  }
+  check();
+  return el;
+}
+
 // A button that asks once more before doing something that can't be taken back.
 function confirmButton(cls, label, sure, action) {
   let armed = false;
@@ -316,13 +328,13 @@ function landing() {
         h('label', { class: 'v-check' }, finalSwap, h('span', {}, 'The first player gets one last swap at the end')),
         field('Price limit (optional)', price),
         field('Video call link (optional)', call, 'Players get a Join the call button.'),
-        h('button', { class: 'button v-wide', type: 'submit' }, 'Create the game'),
+        submitButton('button v-wide', 'Create the game', name, host),
         h('p', { class: 'v-note' }, 'You get a link to share. Nobody needs an account.')),
       h('div', { class: 'v-side' },
         h('form', { class: 'v-card', onsubmit: join },
           h('h2', {}, 'Joining a game?'),
           field('Paste the code or link your organizer sent', code),
-          h('button', { class: 'button v-wide v-sky', type: 'submit' }, 'Join')),
+          submitButton('button v-wide v-sky', 'Join', code)),
         h('div', { class: 'v-card v-steps' },
           h('h2', {}, 'How it works'),
           h('ol', {},
@@ -360,7 +372,7 @@ function joinScreen() {
     hero(game.name, `${nameOf(game, game.host)} is running a virtual white elephant. ${started ? 'It has started, but you can still get in.' : 'Add your name to join.'}`, true),
     h('form', { class: 'v-card v-narrow', onsubmit: join },
       field("What's your name?", name),
-      h('button', { class: 'button v-wide v-pine', type: 'submit' }, 'Join the game'),
+      submitButton('button v-wide v-pine', 'Join the game', name),
       h('p', { class: 'v-note' }, `${game.players.length} ${game.players.length === 1 ? 'player' : 'players'} so far${game.rules.priceLimit ? `. Price limit: ${game.rules.priceLimit}` : ''}.`)),
     h('p', { class: 'v-center' }, h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view')),
   ];
@@ -396,7 +408,7 @@ function giftScreen() {
       field('Note (optional)', note),
       h('div', { class: 'v-field' }, h('span', { class: 'v-label' }, 'Wrap it'), picker),
       game.rules.priceLimit ? h('p', { class: 'v-note' }, `Price limit: ${game.rules.priceLimit}`) : null,
-      h('button', { class: 'button v-wide v-pine', type: 'submit' }, mine ? 'Save' : 'Wrap it up'),
+      submitButton('button v-wide v-pine', mine ? 'Save' : 'Wrap it up', title),
       mine ? h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.editingGift = false; S.mounted = null; render(); } }, 'Cancel') : null),
   ];
 }
