@@ -222,7 +222,10 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 .v-log { list-style: none; margin: 0; padding: 0; }
 .v-log li { padding: 7px 0; border-top: 1px solid var(--rule); color: #3A3550; }
 .v-log li:first-child { border-top: 0; font-weight: 800; color: var(--ink); }
-.v-host { display: grid; gap: 10px; justify-items: stretch; }
+.v-host { display: grid; gap: 16px; justify-items: stretch; }
+/* Play for someone and Undo sit side by side, a size down from the other buttons. */
+.v-host-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.v-host-row .button.small { min-height: 40px; padding: 6px 10px; font-size: 15px; line-height: 1.2; white-space: normal; text-align: center; }
 .v-host h2 { margin-bottom: 4px; }
 .v-host-note { color: var(--ink-muted); font-size: 14px; line-height: 1.4; text-align: center; }
 .v-host .button + .v-text-button { margin-top: 4px; }
