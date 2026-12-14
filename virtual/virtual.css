@@ -192,6 +192,8 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 .v-recap li:first-child { border-top: 0; }
 .v-recap .v-wrap { width: 48px; }
 .v-send { background: color-mix(in srgb, var(--gold) 18%, var(--surface)); }
+.v-send b, .v-send span { display: block; }
+.v-send span { margin-top: 2px; }
 
 /* The reveal */
 .v-moment { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(30, 27, 46, 0.55); animation: v-fade 0.2s ease; }
