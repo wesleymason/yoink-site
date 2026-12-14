@@ -191,7 +191,7 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 .v-recap li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--rule); }
 .v-recap li:first-child { border-top: 0; }
 .v-recap .v-wrap { width: 48px; }
-.v-send { background: color-mix(in srgb, var(--gold) 18%, var(--surface)); }
+.v-send { background: color-mix(in srgb, var(--gold) 18%, var(--surface)); text-align: center; }
 .v-send b, .v-send span { display: block; }
 .v-send span { margin-top: 2px; }
 
