@@ -718,6 +718,23 @@ function recapList(game) {
       outLink(g.link, 'See it')))));
 }
 
+// The recap as plain text, for a group chat: one line a gift, then the link to this page.
+function recapText(game) {
+  const lines = game.gifts.filter((g) => g.holder).map((g) => (
+    `${nameOf(game, g.holder)} got ${g.title}${g.giver === g.holder ? ' (their own gift)' : ` (from ${nameOf(game, g.giver)})`}`));
+  return [`${game.name}: who got what`, ...lines].join('\n');
+}
+
+async function shareRecap(game) {
+  const text = recapText(game);
+  const url = gameLink(S.code);
+  if (navigator.share) {
+    try { await navigator.share({ title: game.name, text, url }); } catch { /* they closed the share sheet */ }
+    return;
+  }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Recap copied.'); } catch { toast("Couldn't copy the recap."); }
+}
+
 function recap() {
   const { game, me, host } = S.view;
   const mineNow = me ? game.gifts.find((g) => g.holder === me) : null;
@@ -730,7 +747,9 @@ function recap() {
       unopened.length ? h('p', { class: 'v-note' }, `${unopened.length} ${unopened.length === 1 ? 'gift was' : 'gifts were'} never opened.`) : null),
     h('div', { class: 'v-after' },
       host ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('undo') }, 'Undo the last move') : null,
-      h('a', { class: 'button v-sky', href: location.pathname }, 'Set up another game')),
+      h('div', { class: 'v-after-row' },
+        h('button', { class: 'button', type: 'button', onclick: () => shareRecap(game) }, 'Share recap'),
+        h('a', { class: 'button v-sky', href: location.pathname }, 'Set up another game'))),
   ];
 }
 
