@@ -19,6 +19,8 @@
 .v-center { text-align: center; margin-top: 20px; }
 /* What comes after the recap card: the organizer's undo, then the way to a new game. */
 .v-after { display: grid; justify-items: center; gap: 16px; margin-top: 28px; }
+/* The undo link carries its own padding, so it sits a little closer to the card. */
+.v-after:has(> .v-text-button) { margin-top: 18px; }
 .v-after-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
 .v-card .button + .v-note { margin-top: 20px; }
 .v-link { color: var(--berry-shade); font-weight: 800; text-decoration: none; }
