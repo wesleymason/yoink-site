@@ -20,6 +20,8 @@ const S = {
   playingFor: false,  // the organizer taking the current player's turn
   choseToPlay: false, // the organizer picked "Playing" on this device and hasn't added a gift yet
   handing: false,     // the organizer is choosing who takes over
+  linking: false,     // the organizer is choosing whose link to get
+  seatLink: null,     // { name, url }: a player's new personal link, ready to copy
   mounted: null,
   dealtAt: 0,         // when a newly drawn turn order arrived, so the list can deal itself in
 };
@@ -567,7 +569,7 @@ function joinScreen() {
       h('p', { class: 'v-note' }, `${game.players.length} ${game.players.length === 1 ? 'player' : 'players'} so far${game.rules.priceLimit ? `. Price limit: ${game.rules.priceLimit}` : ''}.`)),
     h('div', { class: 'v-center v-watch' },
       h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view'),
-      h('div', { class: 'v-rejoin' }, 'Already joined? Open your personal link from that device instead.')),
+      h('div', { class: 'v-rejoin' }, 'Already joined? Open your personal link, or ask the organizer for a new one.')),
   ];
 }
 
@@ -697,6 +699,7 @@ function playersCard() {
       h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !(enough && drawn), onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
       drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
       h('span', { class: 'v-start-note' }, startNote),
+      seatLinkControl(),
       handoverControl()) : null);
 }
 
@@ -720,6 +723,40 @@ function handoverControl() {
     h('span', { class: 'v-host-note' }, 'Who should run the game?'),
     h('div', { class: 'v-handover-names' }, others.map((p) => confirmButton('button small v-ghost', p.name, `Tap again for ${p.name}`, () => give(p)))),
     h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.handing = false; render(); } }, 'Cancel'));
+}
+
+// For a player whose browser has forgotten them: the organizer gets that player a new personal
+// link and sends it to them. Fetching it and copying it are two taps, because a browser only
+// lets a page copy straight after a tap.
+function seatLinkControl() {
+  const { game, me } = S.view;
+  if (S.seatLink) {
+    const { name, url } = S.seatLink;
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        toast(`Copied. Send it to ${name} only.`, 'good');
+      } catch { toast("Couldn't copy the link."); }
+    };
+    return h('div', { class: 'v-handover' },
+      h('span', { class: 'v-host-note' }, `${name}'s link is ready. Opening it puts them back in their seat.`),
+      h('button', { class: 'button small v-sky', type: 'button', onclick: copy }, `Copy ${name}'s link`),
+      h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.seatLink = null; render(); } }, 'Done'));
+  }
+  const others = game.players.filter((p) => p.id !== me);
+  if (!others.length) return null;
+  if (!S.linking) return h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.linking = true; render(); } }, 'Get a player back in');
+  const fetchLink = async (p) => {
+    const out = await act('seat', { player: p.id });
+    if (!out?.seat) return;
+    S.linking = false;
+    S.seatLink = { name: p.name, url: `${gameLink(S.code)}#k=${out.seat.token}` };
+    render();
+  };
+  return h('div', { class: 'v-handover' },
+    h('span', { class: 'v-host-note' }, 'Who lost their seat?'),
+    h('div', { class: 'v-handover-names' }, others.map((p) => h('button', { class: 'button small v-ghost', type: 'button', onclick: (event) => working(event.currentTarget, () => fetchLink(p)) }, p.name))),
+    h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.linking = false; render(); } }, 'Cancel'));
 }
 
 // Its own module in a playing organizer's lobby, under the code: the tab to share on the call.
@@ -789,6 +826,7 @@ function organizerCard(showBigView) {
     showBigView ? h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view') : null,
     showBigView ? h('span', { class: 'v-host-note' }, 'The tab to share on your call') : null,
     confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end')),
+    seatLinkControl(),
     handoverControl());
 }
 

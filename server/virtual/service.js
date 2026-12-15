@@ -7,6 +7,8 @@
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const UNDO_DEPTH = 20;
+// How many devices can hold one player's seat before a new link retires the old ones.
+const MAX_SEATS = 4;
 
 export function createService({ rules: R, store }) {
   const fail = (message) => { throw new R.RuleError(message); };
@@ -118,6 +120,26 @@ export function createService({ rules: R, store }) {
       const next = R.handOver(state, body.player);
       return R.player(state, me) ? { state: next } : { state: next, dropSeat: me, extra: { me: null, host: false, mine: null } };
     }),
+
+    // The organizer gets a new personal link for a player whose browser has forgotten them, to
+    // send to that player. Devices already in that seat keep it, up to MAX_SEATS; past that the
+    // new link replaces them.
+    async seat(body) {
+      const token = randomToken();
+      const tokenHash = await hash(token);
+      return change(body.code, body.token, (state, me, row) => {
+        needHost(state, me);
+        const who = R.player(state, body.player) ?? fail("That player isn't in this game.");
+        if (who.id === me) fail('That is you. Copy your own personal link instead.');
+        const held = row.seats.filter((s) => s.player === who.id).length;
+        return {
+          state,
+          dropSeat: held >= MAX_SEATS ? who.id : null,
+          addSeat: { player: who.id, hash: tokenHash },
+          extra: { seat: { player: who.id, token } },
+        };
+      });
+    },
 
     kick: (body) => change(body.code, body.token, (state, me) => {
       needHost(state, me);

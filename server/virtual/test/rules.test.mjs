@@ -583,3 +583,36 @@ test('an organizer who was only hosting becomes a visitor after handing over', a
   assert.equal(seen.me, null);
   assert.equal((await service.handle({ action: 'view', code: made.code, token: ben.token })).body.host, true);
 });
+
+test('the organizer gets a new personal link for a player who lost their seat', async () => {
+  const service = createService({ rules: R, store: memoryStore() });
+  const send = async (body) => (await service.handle(body)).body;
+  const made = await send({ action: 'create', name: 'Swap', hostName: 'Amy' });
+  const code = made.code;
+  const ben = await send({ action: 'join', code, name: 'Ben' });
+  const cy = await send({ action: 'join', code, name: 'Cy' });
+  await send({ action: 'gift', code, token: ben.token, gift: { title: 'A mug' } });
+
+  assert.match((await send({ action: 'seat', code, token: cy.token, player: ben.me })).error, /Only the organizer/);
+  assert.match((await send({ action: 'seat', code, token: made.token, player: 'p99' })).error, /isn't in this game/);
+  assert.match((await send({ action: 'seat', code, token: made.token, player: made.me })).error, /That is you/);
+
+  const out = await send({ action: 'seat', code, token: made.token, player: ben.me });
+  assert.equal(out.seat.player, ben.me);
+  assert.notEqual(out.seat.token, ben.token);
+  assert.equal(out.me, made.me);
+  // The new link is Ben's seat, gift and all, and his first device still has it too.
+  const fresh = await send({ action: 'view', code, token: out.seat.token });
+  assert.equal(fresh.me, ben.me);
+  assert.equal(fresh.mine.title, 'A mug');
+  assert.equal((await send({ action: 'view', code, token: ben.token })).me, ben.me);
+  assert.equal(fresh.game.players.length, 3);
+
+  // Past a handful of devices, a new link retires the old ones.
+  const links = [out.seat.token];
+  for (let i = 0; i < 3; i += 1) links.push((await send({ action: 'seat', code, token: made.token, player: ben.me })).seat.token);
+  assert.equal((await send({ action: 'view', code, token: ben.token })).me, null);
+  assert.equal((await send({ action: 'view', code, token: links[0] })).me, null);
+  assert.equal((await send({ action: 'view', code, token: links[3] })).me, ben.me);
+  assert.equal((await send({ action: 'view', code, token: made.token })).host, true);
+});
