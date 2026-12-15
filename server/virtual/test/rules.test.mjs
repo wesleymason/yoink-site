@@ -533,3 +533,53 @@ test('the server keeps a hosting-only organizer in charge', async () => {
   const seen = (await service.handle({ action: 'view', code: made.code, token: made.token })).body;
   assert.equal(seen.host, true);
 });
+
+test('the organizer hands hosting to another player', async () => {
+  let state = R.newGame({ name: 'Swap', hostName: 'Amy' });
+  const amy = state.host;
+  const ben = R.addPlayer(state, 'Ben');
+  state = ben.state;
+  assert.throws(() => R.handOver(state, amy), /already the organizer/);
+  assert.throws(() => R.handOver(state, 'p99'), /isn't in this game/);
+  state = R.handOver(state, ben.id);
+  assert.equal(state.host, ben.id);
+  assert.equal(state.hostPlays, true);
+  assert.equal(R.publicView(state).hostName, 'Ben');
+  // Amy was playing, so she stays a player; Ben can't be removed now, and Amy can.
+  assert.deepEqual(state.players.map((p) => p.name), ['Amy', 'Ben']);
+  assert.throws(() => R.removePlayer(state, ben.id), /organizer can't be removed/);
+  assert.equal(R.removePlayer(state, amy).players.length, 1);
+
+  const service = createService({ rules: R, store: memoryStore() });
+  const made = (await service.handle({ action: 'create', name: 'Swap', hostName: 'Amy' })).body;
+  const joined = [];
+  for (const name of ['Ben', 'Cy', 'Di']) joined.push((await service.handle({ action: 'join', code: made.code, name })).body);
+  assert.equal((await service.handle({ action: 'handover', code: made.code, token: joined[0].token, player: joined[1].me })).status, 400);
+  const handed = (await service.handle({ action: 'handover', code: made.code, token: made.token, player: joined[0].me })).body;
+  assert.equal(handed.host, false);
+  assert.equal(handed.me, made.me);
+  assert.equal(handed.game.host, joined[0].me);
+  assert.equal((await service.handle({ action: 'view', code: made.code, token: joined[0].token })).body.host, true);
+  // The old organizer has no organizer controls any more; the new one does, mid-game too.
+  assert.equal((await service.handle({ action: 'shuffle', code: made.code, token: made.token })).status, 400);
+  for (const j of joined) await service.handle({ action: 'gift', code: made.code, token: j.token, gift: { title: 'A gift' } });
+  await service.handle({ action: 'gift', code: made.code, token: made.token, gift: { title: 'A gift' } });
+  assert.equal((await service.handle({ action: 'start', code: made.code, token: joined[0].token })).body.game.phase, 'playing');
+  const back = (await service.handle({ action: 'handover', code: made.code, token: joined[0].token, player: made.me })).body;
+  assert.equal(back.game.host, made.me);
+});
+
+test('an organizer who was only hosting becomes a visitor after handing over', async () => {
+  const service = createService({ rules: R, store: memoryStore() });
+  const made = (await service.handle({ action: 'create', name: 'Swap', hostName: 'Amy' })).body;
+  const ben = (await service.handle({ action: 'join', code: made.code, name: 'Ben' })).body;
+  await service.handle({ action: 'role', code: made.code, token: made.token, playing: false });
+  const handed = (await service.handle({ action: 'handover', code: made.code, token: made.token, player: ben.me })).body;
+  assert.equal(handed.me, null);
+  assert.equal(handed.host, false);
+  assert.equal(handed.game.hostName, 'Ben');
+  assert.equal(handed.game.hostPlays, true);
+  const seen = (await service.handle({ action: 'view', code: made.code, token: made.token })).body;
+  assert.equal(seen.me, null);
+  assert.equal((await service.handle({ action: 'view', code: made.code, token: ben.token })).body.host, true);
+});

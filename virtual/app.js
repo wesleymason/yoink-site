@@ -19,6 +19,7 @@ const S = {
   editingRules: false, // the organizer changing the rules in the lobby
   playingFor: false,  // the organizer taking the current player's turn
   choseToPlay: false, // the organizer picked "Playing" on this device and hasn't added a gift yet
+  handing: false,     // the organizer is choosing who takes over
   mounted: null,
   dealtAt: 0,         // when a newly drawn turn order arrived, so the list can deal itself in
 };
@@ -564,7 +565,9 @@ function joinScreen() {
       field("What's your name?", name),
       h('button', { class: 'button v-wide v-pine', type: 'submit' }, 'Join the game'),
       h('p', { class: 'v-note' }, `${game.players.length} ${game.players.length === 1 ? 'player' : 'players'} so far${game.rules.priceLimit ? `. Price limit: ${game.rules.priceLimit}` : ''}.`)),
-    h('div', { class: 'v-center v-watch' }, h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view')),
+    h('div', { class: 'v-center v-watch' },
+      h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view'),
+      h('div', { class: 'v-rejoin' }, 'Already joined? Open your personal link from that device instead.')),
   ];
 }
 
@@ -693,7 +696,30 @@ function playersCard() {
       // Start waits for the shuffle, so everyone has seen the order before the first turn.
       h('button', { class: 'button v-wide v-pine', type: 'button', disabled: !(enough && drawn), onclick: (event) => working(event.currentTarget, () => act('start')) }, 'Start the game'),
       drawn ? h('button', { class: 'v-text-button', type: 'button', onclick: () => act('shuffle') }, 'Shuffle again') : null,
-      h('span', { class: 'v-start-note' }, startNote)) : null);
+      h('span', { class: 'v-start-note' }, startNote),
+      handoverControl()) : null);
+}
+
+// The organizer passes the game to one of the players, who gets every organizer control: for a
+// dead battery, or an organizer who has to leave the call.
+function handoverControl() {
+  const { game } = S.view;
+  const others = game.players.filter((p) => p.id !== game.host);
+  if (!others.length) return null;
+  if (!S.handing) return h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.handing = true; render(); } }, 'Make someone else the organizer');
+  const give = async (p) => {
+    const out = await act('handover', { player: p.id });
+    if (!out) return;
+    S.handing = false;
+    S.playingFor = false;
+    S.mounted = null;
+    render();
+    toast(`${p.name} is the organizer now.`, 'good');
+  };
+  return h('div', { class: 'v-handover' },
+    h('span', { class: 'v-host-note' }, 'Who should run the game?'),
+    h('div', { class: 'v-handover-names' }, others.map((p) => confirmButton('button small v-ghost', p.name, `Tap again for ${p.name}`, () => give(p)))),
+    h('button', { class: 'v-text-button', type: 'button', onclick: () => { S.handing = false; render(); } }, 'Cancel'));
 }
 
 // Its own module in a playing organizer's lobby, under the code: the tab to share on the call.
@@ -762,7 +788,8 @@ function organizerCard(showBigView) {
       h('button', { class: 'button small v-ghost', type: 'button', onclick: () => act('undo') }, 'Undo the last move')),
     showBigView ? h('a', { class: 'button small v-sky', href: `${gameLink(S.code)}&present=1`, target: '_blank', rel: 'noopener' }, 'Open the big view') : null,
     showBigView ? h('span', { class: 'v-host-note' }, 'The tab to share on your call') : null,
-    confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end')));
+    confirmButton('v-text-button', 'End the game early', 'Tap again to end it', () => act('end')),
+    handoverControl());
 }
 
 // An organizer who only hosts sees the follow-along screen (the one to share on the call) with

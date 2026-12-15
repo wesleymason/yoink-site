@@ -145,6 +145,18 @@ export function setHostRole(input, playing) {
   return state;
 }
 
+// The organizer hands the game to one of the players, who gets every organizer control from
+// then on. It works at any point in the game. An organizer who was playing stays a player.
+export function handOver(input, playerId) {
+  const state = clone(input);
+  const next = player(state, playerId) ?? fail("That player isn't in this game.");
+  if (next.id === state.host) fail('They are already the organizer.');
+  state.host = next.id;
+  state.hostName = next.name;
+  state.hostPlays = true;
+  return state;
+}
+
 export function player(state, id) {
   return state.players.find((p) => p.id === id) ?? null;
 }

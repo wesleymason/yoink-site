@@ -111,6 +111,14 @@ export function createService({ rules: R, store }) {
       return { state: R.setHostRole(state, Boolean(body.playing)) };
     }),
 
+    // The organizer hands the game to another player. One who was only hosting has no place in
+    // the game afterwards, so their seat goes too and they are a visitor again.
+    handover: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      const next = R.handOver(state, body.player);
+      return R.player(state, me) ? { state: next } : { state: next, dropSeat: me, extra: { me: null, host: false, mine: null } };
+    }),
+
     kick: (body) => change(body.code, body.token, (state, me) => {
       needHost(state, me);
       return { state: R.removePlayer(state, body.player), dropSeat: body.player };
