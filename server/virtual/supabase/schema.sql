@@ -76,3 +76,39 @@ select cron.schedule(
   '17 9 * * *',
   $$delete from public.virtual_games where updated_at < now() - interval '30 days'$$
 );
+
+-- A daily count of games, kept after the games themselves are deleted. Counts only: no names,
+-- codes or anything a player typed. Like the games table, the site's public key can't read it.
+create table if not exists public.virtual_daily (
+  day         date primary key,                 -- the day the games were made, US Pacific time
+  games       integer not null default 0,       -- games made that day
+  started     integer not null default 0,       -- of those, how many got past the lobby
+  finished    integer not null default 0,       -- of those, how many were played to the end
+  players     integer not null default 0,       -- players across those games
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.virtual_daily enable row level security;
+revoke all on public.virtual_daily from anon, authenticated;
+
+-- Each night, count again the last 14 whole days (a game made then can still start or finish),
+-- then leave older days as they stand. Games live at least 30 days, so every game made in those
+-- 14 days is still there to count. It runs before the clean-up job.
+select cron.schedule(
+  'virtual-daily-tally',
+  '7 9 * * *',
+  $$insert into public.virtual_daily (day, games, started, finished, players, updated_at)
+    select (created_at at time zone 'America/Los_Angeles')::date,
+           count(*),
+           count(*) filter (where state->>'phase' <> 'lobby'),
+           count(*) filter (where state->>'phase' = 'done'),
+           coalesce(sum(jsonb_array_length(state->'players')), 0),
+           now()
+    from public.virtual_games
+    where (created_at at time zone 'America/Los_Angeles')::date > (now() at time zone 'America/Los_Angeles')::date - 14
+      and state->>'name' not like '%(delete me)%'
+    group by 1
+    on conflict (day) do update
+      set games = excluded.games, started = excluded.started, finished = excluded.finished,
+          players = excluded.players, updated_at = now()$$
+);
