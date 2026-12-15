@@ -74,6 +74,7 @@ a { color: inherit; }
   height: 72px;
 }
 .site-header .header-right { display: flex; align-items: center; gap: 20px; }
+.site-header .header-right.pair { gap: 12px; }
 
 .brand {
   display: flex;
@@ -118,6 +119,17 @@ button.button { border: 0; font-family: inherit; cursor: pointer; -webkit-appear
 /* Comes after the line above, which would otherwise keep a small button's full shadow while pressed. */
 .button.small:active { box-shadow: 0 1px 0 var(--berry-shade); }
 .button svg { width: 22px; height: 22px; flex: none; }
+.site-header .button.small { gap: 7px; white-space: nowrap; }
+.site-header .button.small svg { width: 18px; height: 18px; margin-top: -3px; }
+
+/* A quieter second button, for sitting beside a berry one. */
+.button.ghost { background: var(--surface-alt); color: var(--ink); box-shadow: 0 5px 0 var(--rule); }
+.button.small.ghost { box-shadow: 0 4px 0 var(--rule); }
+@media (hover: hover) {
+  .button.ghost:hover { box-shadow: 0 7px 0 var(--rule); }
+  .button.small.ghost:hover { box-shadow: 0 6px 0 var(--rule); }
+}
+.button.ghost:active, .button.small.ghost:active { box-shadow: 0 1px 0 var(--rule); }
 
 /* App Store buttons: Apple's badge layout in the site's berry, with the app's chunky bevel;
    pressing pushes it down like the app's buttons. */
@@ -382,4 +394,18 @@ h1, h2 { text-wrap: balance; }
   .hero-art img, .hero-mascot { animation: none; }
   .button { transition: none; }
   .button:hover, .button.store:hover { transform: none; }
+}
+
+/* The header's two buttons beside the logo on a phone. */
+@media (max-width: 520px) {
+  .site-header .header-right.pair { gap: 8px; }
+  .site-header .pair .button.small { min-height: 40px; padding: 0 11px; font-size: 14px; gap: 5px; border-radius: 12px; }
+  .site-header .pair .button.small svg { width: 15px; height: 15px; margin-top: -2px; }
+}
+@media (max-width: 400px) {
+  .site-header .brand:has(+ .pair) { gap: 7px; }
+  .site-header .pair .button.small { padding: 0 10px; font-size: 13px; }
+}
+@media (max-width: 370px) {
+  .site-header .brand:has(+ .pair) span { display: none; }
 }
