@@ -1,8 +1,5 @@
 /* The virtual white elephant. Builds on ../assets/styles.css (colors, fonts, .button). */
 
-/* The header: the logo with the page's name beside it, and the app's button on the right. */
-.v-header-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.v-header-tag { font-weight: 800; color: var(--ink-muted); font-size: 16px; line-height: 1.15; }
 
 /* The page is at least as tall as the window, so on a short screen the footer sits at the bottom. */
 .v-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -217,7 +214,8 @@
 .v-prompt { max-width: 560px; margin: 6px auto 14px; padding: 16px 20px 14px; border-radius: 20px; background: color-mix(in srgb, var(--gold) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); }
 .v-prompt .v-eyebrow { color: #8A6100; }
 .v-prompt-q { margin: 0 0 6px; font-size: clamp(20px, 3.4vw, 26px); font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
-.v-prompt p:last-child { margin: 0; }
+.v-prompt p:last-of-type { margin: 0; }
+.v-prompt-next { display: block; margin: 6px auto -4px; padding: 6px 10px; color: #8A6100; }
 .v-board { margin-bottom: 24px; }
 /* app.js gives each tile its share of a row, so rows are even and run the full width. */
 .v-wrapped { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -284,7 +282,6 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
 @keyframes v-toast-up { from { transform: translate(-50%, calc(100% + 40px)); } to { transform: translateX(-50%); } }
 
 /* The big view for a video call: no site chrome, larger type. */
-.v-presenting .v-header-tag { display: none; }
 .v-presenting .wrap { max-width: 1320px; }
 .v-present { text-align: center; }
 .v-present h1 { font-size: clamp(44px, 6vw, 76px); }
@@ -322,14 +319,9 @@ button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transiti
   button.v-wrapped-gift { transition: none; }
 }
 
-/* On a phone the page's name goes on two lines beside the logo, so the button still fits. */
-@media (max-width: 600px) {
-  .v-header-left { gap: 10px; }
-  .v-header-tag { font-size: 13px; max-width: 100px; }
-}
-@media (max-width: 400px) {
-  .v-header-left, .v-header-left .brand { gap: 7px; }
-}
-@media (max-width: 370px) {
-  .v-header-left .brand span { display: none; }
+/* The header's name stays on show beside the button, smaller on the narrowest phones. */
+.site-header .brand:has(+ .pair) span { display: inline; white-space: nowrap; }
+@media (max-width: 350px) {
+  .site-header .brand:has(+ .pair) { gap: 7px; }
+  .site-header .brand:has(+ .pair) span { font-size: 19px; }
 }

@@ -37,7 +37,11 @@ http.createServer(async (req, res) => {
     if ((await stat(file).catch(() => null))?.isDirectory()) file = path.join(file, 'index.html');
     let body = await readFile(file);
     const ext = path.extname(file);
-    if (ext === '.html') body = Buffer.from(body.toString().replace(/\s*<script[^>]*analytics\.js[^>]*><\/script>/g, ''));
+    if (ext === '.html') {
+      body = Buffer.from(body.toString()
+        .replace(/\s*<script[^>]*analytics\.js[^>]*><\/script>/g, '')
+        .replace(/\s*<!-- Pinterest Tag -->[\s\S]*?<!-- end Pinterest Tag -->/g, ''));
+    }
     res.writeHead(200, { 'content-type': types[ext] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
   } catch (error) {
     if (error.code === 'ENOENT') { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }

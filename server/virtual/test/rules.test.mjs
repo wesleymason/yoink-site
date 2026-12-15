@@ -673,3 +673,49 @@ test('an organizer who lost their seat gets it back when no organizer device ans
   assert.equal(jo.game.players.length, 0);
   assert.throws(() => R.callHost({ ...R.newGame({ name: 'Swap', hostName: 'Amy' }), phase: 'done' }, 'x', 1), /over/);
 });
+
+
+test('the organizer switches the question in play for another one', async () => {
+  const own = ['One?', 'Two?', 'Three?', 'Four?', 'Five?'];
+  let { state, a, b, c, d } = table({ icebreakers: { own } });
+  const giftOf = (id) => R.giftFrom(state, id).id;
+  assert.equal(R.promptNow(state), 'One?');
+  // The one passed on goes to the back; the players after get the ones after it.
+  state = R.nextQuestion(state);
+  assert.equal(R.promptNow(state), 'Two?');
+  state = R.move(state, a, { type: 'open', gift: giftOf(b) });
+  assert.equal(R.promptNow(state), 'Three?');
+  // No question shows to someone picking again after a steal, so there is nothing to switch.
+  state = R.move(state, b, { type: 'steal', gift: giftOf(b) });
+  assert.throws(() => R.nextQuestion(state), /no question to change/);
+  state = R.move(state, a, { type: 'open', gift: giftOf(c) });
+  assert.equal(R.promptNow(state), 'Four?');
+  state = R.move(state, c, { type: 'open', gift: giftOf(d) });
+  assert.equal(R.promptNow(state), 'Five?');
+
+  // On the last question in the deck it goes round to the earlier ones, one after another.
+
+  let last = table({ icebreakers: { own: ['One?', 'Two?', 'Three?'] } }).state;
+  last.round = 2; last.current = last.order[2];
+  const seen = [R.promptNow(last)];
+  for (let i = 0; i < 3; i += 1) { last = R.nextQuestion(last); seen.push(R.promptNow(last)); }
+  assert.deepEqual(seen, ['Three?', 'One?', 'Two?', 'Three?']);
+
+  assert.throws(() => R.nextQuestion(table({ icebreakers: { own: ['Only one?'] } }).state), /no other questions/);
+  assert.throws(() => R.nextQuestion(table().state), /no question to change/);
+
+  const service = createService({ rules: R, store: memoryStore() });
+  const send = async (body) => (await service.handle(body)).body;
+  const made = await send({ action: 'create', name: 'Swap', hostName: 'Amy', rules: { icebreakers: { own } } });
+  const code = made.code;
+  const ben = await send({ action: 'join', code, name: 'Ben' });
+  const cy = await send({ action: 'join', code, name: 'Cy' });
+  for (const j of [made, ben, cy]) await send({ action: 'gift', code, token: j.token, gift: { title: 'A gift' } });
+  assert.match((await send({ action: 'question', code, token: made.token })).error, /no question to change/);
+  const started = await send({ action: 'start', code, token: made.token });
+  assert.match((await send({ action: 'question', code, token: ben.token })).error, /Only the organizer/);
+  const next = await send({ action: 'question', code, token: made.token });
+  assert.ok(own.includes(next.game.prompt));
+  assert.notEqual(next.game.prompt, started.game.prompt);
+  assert.equal(next.game.current, started.game.current);
+});

@@ -190,6 +190,12 @@ export function createService({ rules: R, store, now = Date.now }) {
       return { state: R.start(state), history: [] };
     }),
 
+    // The organizer swaps the icebreaker question in play for another one.
+    question: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.nextQuestion(state) };
+    }),
+
     move: (body) => change(body.code, body.token, (state, me, row) => ({
       state: R.move(state, actor(state, me, body.as), { type: body.type, gift: body.gift }),
       history: [...row.history, R.snapshot(state)],

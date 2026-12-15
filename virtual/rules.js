@@ -225,6 +225,19 @@ export function promptNow(state) {
   return state.deck[state.round % state.deck.length];
 }
 
+// The organizer swaps the question in play for another one, when the group would rather not
+// answer it. The one they passed on goes to the back of the deck, so nobody else is dealt it
+// unless the game runs through every question.
+export function nextQuestion(input) {
+  const state = clone(input);
+  if (promptNow(state) === null) fail("There's no question to change right now.");
+  if (state.deck.length < 2) fail('There are no other questions to switch to.');
+  const at = state.round % state.deck.length;
+  if (at === state.deck.length - 1) state.deck.push(state.deck.shift());
+  else state.deck.push(...state.deck.splice(at, 1));
+  return state;
+}
+
 export function addPlayer(input, name) {
   const state = clone(input);
   if (state.phase === 'finalSwap' || state.phase === 'done') fail('This game has finished taking players.');

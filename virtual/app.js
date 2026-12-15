@@ -969,7 +969,9 @@ function promptCard(game, me) {
   return h('div', { class: 'v-prompt' },
     h('span', { class: 'v-eyebrow' }, mine ? 'Your icebreaker' : `${nameOf(game, game.current)}'s icebreaker`),
     h('p', { class: 'v-prompt-q' }, game.prompt),
-    h('p', { class: 'v-muted v-small' }, mine ? 'Say your answer on the call before you pick.' : 'They answer on the call before they pick.'));
+    h('p', { class: 'v-muted v-small' }, mine ? 'Say your answer on the call before you pick.' : 'They answer on the call before they pick.'),
+    // The organizer can swap the question for another one if the group would rather not answer it.
+    S.view.host ? h('button', { class: 'v-text-button v-prompt-next', type: 'button', onclick: (event) => working(event.currentTarget, () => act('question')) }, 'New question') : null);
 }
 
 // How many gifts go in each row so no row is left with a straggler: 6 in a space 5 wide is
