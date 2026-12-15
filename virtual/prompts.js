@@ -53,7 +53,6 @@ export const PACKS = [
       'What is the most overrated holiday tradition?',
       'What is the best snack of all time?',
       'Which is worse: 20 minutes early or 5 minutes late?',
-      'What is the right amount to spend on a white elephant gift?',
     ],
   },
   {
@@ -70,8 +69,6 @@ export const PACKS = [
       'If you had to sing one song at karaoke right now, what would it be?',
       'If you could bring back one thing from when you were growing up, what would it be?',
       'If every day had one more hour, what would you do with it?',
-      'If your pet could talk, what would it say about you?',
-      'If you had to swap lives with someone here for a day, who would it be?',
     ],
   },
   {
