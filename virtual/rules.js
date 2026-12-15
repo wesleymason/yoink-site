@@ -157,6 +157,39 @@ export function handOver(input, playerId) {
   return state;
 }
 
+// ---------- the organizer getting back in ----------
+
+// How long the organizer's own devices get to say "still here" before the seat can be taken.
+// A tab in the background checks in every 8 seconds, so this leaves room for one to answer.
+export const HOST_CHECK_MS = 20000;
+const HOST_CALL_LIFE_MS = 120000;
+
+// An organizer whose browser has forgotten them has no one to ask for a link. So a device
+// without the seat can ask for it: any device that still holds the organizer's seat answers by
+// itself, which refuses the request. If none answers in time, the seat can be taken.
+export function callHost(input, claimHash, now) {
+  const state = clone(input);
+  if (state.phase === 'done') fail('This game is over.');
+  state.hostCall = { hash: claimHash, at: now, here: false };
+  return state;
+}
+
+export function answerHostCall(input) {
+  const state = clone(input);
+  if (state.hostCall) state.hostCall.here = true;
+  return state;
+}
+
+export function claimHost(input, claimHash, now) {
+  const state = clone(input);
+  const call = state.hostCall;
+  if (!call || call.hash !== claimHash || now - call.at > HOST_CALL_LIFE_MS) fail('That check has run out. Start it again.');
+  if (call.here) fail('The organizer is still in the game on another device.');
+  if (now - call.at < HOST_CHECK_MS) fail('Still checking. Give it a few more seconds.');
+  delete state.hostCall;
+  return state;
+}
+
 export function player(state, id) {
   return state.players.find((p) => p.id === id) ?? null;
 }
@@ -481,5 +514,7 @@ export function publicView(state) {
       : { id: g.id, wrap: g.wrap, size: sizeOf(g), opened: false, holder: null, steals: 0, ...(over ? { giver: g.giver, title: g.title, link: g.link, note: g.note } : {}) })),
     log: state.log.slice(-40),
     moves: state.log.length,
+    // True while someone is asking for the organizer's seat and no organizer device has answered.
+    hostCall: Boolean(state.hostCall && !state.hostCall.here),
   };
 }

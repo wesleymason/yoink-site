@@ -616,3 +616,60 @@ test('the organizer gets a new personal link for a player who lost their seat', 
   assert.equal((await send({ action: 'view', code, token: links[3] })).me, ben.me);
   assert.equal((await send({ action: 'view', code, token: made.token })).host, true);
 });
+
+test('an organizer who lost their seat gets it back when no organizer device answers', async () => {
+  let clock = 1000000;
+  const service = createService({ rules: R, store: memoryStore(), now: () => clock });
+  const send = async (body) => (await service.handle(body)).body;
+  const made = await send({ action: 'create', name: 'Swap', hostName: 'Amy' });
+  const code = made.code;
+  const ben = await send({ action: 'join', code, name: 'Ben' });
+
+  // A device that has the organizer's seat has nothing to ask for.
+  assert.match((await send({ action: 'hostcall', code, token: made.token })).error, /already the organizer/);
+  // Only an organizer device can answer.
+  assert.match((await send({ action: 'here', code, token: ben.token })).error, /Only the organizer/);
+
+  // Someone asks while the organizer's device is still there: it answers, and they are refused.
+  const tried = await send({ action: 'hostcall', code });
+  assert.equal(tried.game.hostCall, true);
+  assert.equal(tried.me, null);
+  assert.equal((await send({ action: 'view', code, token: made.token })).game.hostCall, true);
+  assert.equal((await send({ action: 'here', code, token: made.token })).game.hostCall, false);
+  clock += R.HOST_CHECK_MS + 1000;
+  assert.match((await send({ action: 'hostseat', code, claim: tried.claim })).error, /still in the game on another device/);
+
+  // No answer: too soon is refused, a wrong claim is refused, then the seat is theirs.
+  const asked = await send({ action: 'hostcall', code });
+  assert.equal(asked.wait, R.HOST_CHECK_MS);
+  clock += R.HOST_CHECK_MS - 1000;
+  assert.match((await send({ action: 'hostseat', code, claim: asked.claim })).error, /Still checking/);
+  clock += 2000;
+  assert.match((await send({ action: 'hostseat', code, claim: tried.claim })).error, /run out/);
+  assert.match((await send({ action: 'hostseat', code })).error, /run out/);
+  const back = await send({ action: 'hostseat', code, claim: asked.claim });
+  assert.equal(back.host, true);
+  assert.equal(back.me, made.me);
+  assert.equal(back.game.hostCall, false);
+  assert.notEqual(back.token, made.token);
+  assert.equal((await send({ action: 'view', code, token: back.token })).host, true);
+  // The first device keeps the seat too, and a claim works once.
+  assert.equal((await send({ action: 'view', code, token: made.token })).host, true);
+  assert.match((await send({ action: 'hostseat', code, claim: asked.claim })).error, /run out/);
+  assert.equal((await send({ action: 'shuffle', code, token: ben.token })).error, 'Only the organizer can do that.');
+
+  // A check left unfinished runs out.
+  const late = await send({ action: 'hostcall', code });
+  clock += 10 * 60 * 1000;
+  assert.match((await send({ action: 'hostseat', code, claim: late.claim })).error, /run out/);
+
+  // An organizer who is only hosting gets back in the same way, and a finished game takes no one.
+  const solo = await send({ action: 'create', name: 'Swap', hostName: 'Jo' });
+  await send({ action: 'role', code: solo.code, token: solo.token, playing: false });
+  const call = await send({ action: 'hostcall', code: solo.code });
+  clock += R.HOST_CHECK_MS + 1;
+  const jo = await send({ action: 'hostseat', code: solo.code, claim: call.claim });
+  assert.equal(jo.host, true);
+  assert.equal(jo.game.players.length, 0);
+  assert.throws(() => R.callHost({ ...R.newGame({ name: 'Swap', hostName: 'Amy' }), phase: 'done' }, 'x', 1), /over/);
+});

@@ -10,7 +10,7 @@ const UNDO_DEPTH = 20;
 // How many devices can hold one player's seat before a new link retires the old ones.
 const MAX_SEATS = 4;
 
-export function createService({ rules: R, store }) {
+export function createService({ rules: R, store, now = Date.now }) {
   const fail = (message) => { throw new R.RuleError(message); };
 
   function randomCode() {
@@ -137,6 +137,40 @@ export function createService({ rules: R, store }) {
           dropSeat: held >= MAX_SEATS ? who.id : null,
           addSeat: { player: who.id, hash: tokenHash },
           extra: { seat: { player: who.id, token } },
+        };
+      });
+    },
+
+    // The organizer's own way back in, from a device with no seat: ask, wait while any device
+    // that still has the organizer's seat answers `here`, then take the seat if none did. The
+    // asker holds a one-time claim so that only they can finish what they started.
+    async hostcall(body) {
+      const claim = randomToken();
+      const claimHash = await hash(claim);
+      return change(body.code, body.token, (state, me) => {
+        if (me && me === state.host) fail('This device is already the organizer.');
+        return { state: R.callHost(state, claimHash, now()), extra: { claim, wait: R.HOST_CHECK_MS } };
+      });
+    },
+
+    here: (body) => change(body.code, body.token, (state, me) => {
+      needHost(state, me);
+      return { state: R.answerHostCall(state) };
+    }),
+
+    async hostseat(body) {
+      const claimHash = await hash(body.claim);
+      const token = randomToken();
+      const tokenHash = await hash(token);
+      return change(body.code, null, (state, me, row) => {
+        const next = R.claimHost(state, claimHash, now());
+        const held = row.seats.filter((s) => s.player === state.host).length;
+        return {
+          state: next,
+          me: state.host,
+          dropSeat: held >= MAX_SEATS ? state.host : null,
+          addSeat: { player: state.host, hash: tokenHash },
+          extra: { token },
         };
       });
     },

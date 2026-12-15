@@ -242,6 +242,20 @@ function take(next) {
   if (before && next.game.phase === 'lobby' && next.game.order.length && next.game.order.join() !== before.game.order.join()) S.dealtAt = Date.now();
   celebrate(before, next);
   render();
+  answerHostCall();
+}
+
+// Someone without a seat is asking for the organizer's. A device that still has that seat says
+// so by itself, which refuses them: the organizer's way back in is only for when no organizer
+// device is left in the game.
+let answering = false;
+function answerHostCall() {
+  if (answering || !S.view?.host || !S.view.game.hostCall) return;
+  answering = true;
+  api.send('here', { code: S.code, token: S.token })
+    .then((out) => { if (out.game) take(out); })
+    .catch(() => {})
+    .finally(() => { answering = false; });
 }
 
 // Confetti when the game finishes, on every screen that is watching. Someone who opens a game
@@ -569,8 +583,63 @@ function joinScreen() {
       h('p', { class: 'v-note' }, `${game.players.length} ${game.players.length === 1 ? 'player' : 'players'} so far${game.rules.priceLimit ? `. Price limit: ${game.rules.priceLimit}` : ''}.`)),
     h('div', { class: 'v-center v-watch' },
       h('a', { class: 'v-link', href: `${gameLink(S.code)}&present=1` }, 'Just watching? Open the big view'),
-      h('div', { class: 'v-rejoin' }, 'Already joined? Open your personal link, or ask the organizer for a new one.')),
+      h('div', { class: 'v-rejoin' }, 'Already joined? Open your personal link, or ask the organizer for a new one.'),
+      hostBackControl()),
   ];
+}
+
+// The organizer's way back in when their browser has forgotten them and there is no one to ask
+// for a link. The server gives any device that still has the organizer's seat a few seconds to
+// answer; if none does, this device takes the seat. It is one element that redraws itself and
+// is handed back to every redraw of the screen: the join screen is left alone while someone may
+// be typing in it, and the game screen is rebuilt whenever the game changes.
+let hostBackBox;
+function hostBackControl() {
+  if (hostBackBox) return hostBackBox;
+  const box = hostBackBox = h('div', { class: 'v-hostback' });
+  const show = (...children) => box.replaceChildren(...children);
+  const idle = () => show(h('button', { class: 'v-text-button', type: 'button', onclick: ask }, "I'm the organizer"));
+  const ask = () => show(
+    h('p', { class: 'v-note' }, 'Lost your place as the organizer? This checks that no other device is running the game, then puts you back in.'),
+    h('div', { class: 'v-handover-names' },
+      h('button', { class: 'button small v-pine', type: 'button', onclick: (event) => working(event.currentTarget, check) }, 'Get back in'),
+      h('button', { class: 'button small v-ghost', type: 'button', onclick: idle }, 'Cancel')));
+  async function check() {
+    const call = await api.send('hostcall', { code: S.code }).catch((error) => { toast(error.message); return null; });
+    if (!call) return;
+    if (call.game) take(call);
+    const until = Date.now() + call.wait + 1000;
+    const line = h('p', { class: 'v-note', role: 'status' });
+    show(line);
+    const tick = async () => {
+      // Joined as a player meanwhile, or left the page: drop it.
+      if (!box.isConnected) { idle(); return; }
+      // An organizer device answered. No need to wait out the rest.
+      if (S.view && !S.view.game.hostCall) {
+        show(h('p', { class: 'v-note' }, 'The organizer is still in the game on another device. Use that one, or copy your personal link from it.'),
+          h('button', { class: 'v-text-button', type: 'button', onclick: idle }, 'OK'));
+        return;
+      }
+      const left = Math.ceil((until - Date.now()) / 1000);
+      if (left > 0) {
+        line.textContent = `Checking for another organizer device. ${left} ${left === 1 ? 'second' : 'seconds'} to go.`;
+        setTimeout(tick, 500);
+        return;
+      }
+      line.textContent = 'Putting you back in.';
+      const back = await api.send('hostseat', { code: S.code, claim: call.claim }).catch((error) => { toast(error.message); return null; });
+      if (!back) { idle(); return; }
+      S.token = back.token;
+      remember(S.code, back.token);
+      S.mounted = null;
+      idle();
+      take(back);
+      toast('You are the organizer again.', 'good');
+    };
+    tick();
+  }
+  idle();
+  return box;
 }
 
 function giftScreen() {
@@ -1009,7 +1078,7 @@ function gameScreen() {
         h('div', { class: 'v-card' }, h('h2', {}, 'What happened'), logList(game, 8) ?? h('p', { class: 'v-muted' }, 'Nothing yet.')),
         myGiftCard(mine && !game.gifts.find((g) => g.id === mine.id)?.opened ? mine : null, true),
         host ? organizerCard(true) : null)),
-    me ? deviceLink() : null,
+    me ? deviceLink() : h('div', { class: 'v-center' }, hostBackControl()),
   ];
 }
 
