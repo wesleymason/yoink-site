@@ -848,9 +848,8 @@ function evenRows(count, cols) {
   return Array.from({ length: rows }, (_, row) => base + (row < extra ? 1 : 0));
 }
 
-// Lays the wrapped gifts out in those rows, each row centered, at whatever width the pile has.
-// Every tile keeps the size it would have in a full row; the grid has two tracks a tile so a
-// shorter row can sit half a tile in.
+// Lays the wrapped gifts out in those rows at whatever width the pile has. Every row runs the
+// full width, so its edges line up with the modules below: a row with fewer gifts has wider tiles.
 const PILE_TILE = 104;
 const PILE_GAP = 12;
 function balancePile(el) {
@@ -863,16 +862,16 @@ function balancePile(el) {
     const key = `${cols}:${tiles.length}`;
     if (key === laid) return;
     laid = key;
-    el.style.gridTemplateColumns = `repeat(${cols * 2}, minmax(0, 1fr))`;
     let index = 0;
-    evenRows(tiles.length, cols).forEach((size, row) => {
+    for (const size of evenRows(tiles.length, cols)) {
+      // A pixel under an exact share, so rounding can never push a tile to the next row; the
+      // tiles then grow to fill the row.
+      const basis = `calc((100% - ${(size - 1) * PILE_GAP}px) / ${size} - 1px)`;
       for (let place = 0; place < size; place += 1) {
-        const tile = tiles[index];
+        tiles[index].style.flex = `1 1 ${basis}`;
         index += 1;
-        tile.style.gridRow = String(row + 1);
-        tile.style.gridColumn = `${1 + (cols - size) + place * 2} / span 2`;
       }
-    });
+    }
   };
   // render() calls this as soon as the screen is in the page, so the first paint is already
   // even; the observer covers the window changing width afterwards.

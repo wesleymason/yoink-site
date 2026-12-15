@@ -214,7 +214,9 @@
 .v-prompt-q { margin: 0 0 6px; font-size: clamp(20px, 3.4vw, 26px); font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
 .v-prompt p:last-child { margin: 0; }
 .v-board { margin-bottom: 24px; }
-.v-wrapped { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+/* app.js gives each tile its share of a row, so rows are even and run the full width. */
+.v-wrapped { display: flex; flex-wrap: wrap; gap: 12px; }
+.v-wrapped > * { flex: 1 1 104px; min-width: 0; }
 .v-wrapped-gift { position: relative; display: grid; justify-items: center; gap: 4px; padding: 12px 8px 10px; border-radius: 18px; background: var(--surface); border: 1px solid var(--rule); font: inherit; min-height: 130px; align-content: start; }
 .v-wrapped-gift .v-wrap { width: 82px; }
 button.v-wrapped-gift { cursor: pointer; border: 2px solid var(--pine); transition: transform 0.16s ease; }
