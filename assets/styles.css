@@ -122,14 +122,14 @@ button.button { border: 0; font-family: inherit; cursor: pointer; -webkit-appear
 .site-header .button.small { gap: 7px; white-space: nowrap; }
 .site-header .button.small svg { width: 18px; height: 18px; margin-top: -3px; }
 
-/* A quieter second button, for sitting beside a berry one. */
-.button.ghost { background: var(--surface-alt); color: var(--ink); box-shadow: 0 5px 0 var(--rule); }
-.button.small.ghost { box-shadow: 0 4px 0 var(--rule); }
+/* A second button in sky blue, for sitting beside a berry one. */
+.button.sky { --sky-shade: #2F86DB; background: var(--sky); box-shadow: 0 5px 0 var(--sky-shade); }
+.button.small.sky { box-shadow: 0 4px 0 var(--sky-shade); }
 @media (hover: hover) {
-  .button.ghost:hover { box-shadow: 0 7px 0 var(--rule); }
-  .button.small.ghost:hover { box-shadow: 0 6px 0 var(--rule); }
+  .button.sky:hover { box-shadow: 0 7px 0 var(--sky-shade); }
+  .button.small.sky:hover { box-shadow: 0 6px 0 var(--sky-shade); }
 }
-.button.ghost:active, .button.small.ghost:active { box-shadow: 0 1px 0 var(--rule); }
+.button.sky:active, .button.small.sky:active { box-shadow: 0 1px 0 var(--sky-shade); }
 
 /* App Store buttons: Apple's badge layout in the site's berry, with the app's chunky bevel;
    pressing pushes it down like the app's buttons. */
