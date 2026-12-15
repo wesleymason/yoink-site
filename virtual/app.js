@@ -366,6 +366,7 @@ function render() {
   S.mounted = key;
   const screens = { landing, missing, loading, join: joinScreen, role: roleScreen, hosting: hostingScreen, gift: giftScreen, rules: rulesScreen, lobby, game: gameScreen, recap, present };
   app.replaceChildren(...[screens[key]()].flat().filter(Boolean));
+  for (const pile of app.querySelectorAll('.v-wrapped')) pile.layPile?.();
 }
 
 function hero(title, lede, small = false) {
@@ -837,6 +838,51 @@ function promptCard(game, me) {
     h('p', { class: 'v-muted v-small' }, mine ? 'Say your answer on the call before you pick.' : 'They answer on the call before they pick.'));
 }
 
+// How many gifts go in each row so no row is left with a straggler: 6 in a space 5 wide is
+// 3 and 3, 7 is 4 and 3, 21 is 5, 4, 4, 4, 4. Rows never differ by more than one.
+function evenRows(count, cols) {
+  if (count <= 0) return [];
+  const rows = Math.ceil(count / Math.max(1, cols));
+  const base = Math.floor(count / rows);
+  const extra = count % rows;
+  return Array.from({ length: rows }, (_, row) => base + (row < extra ? 1 : 0));
+}
+
+// Lays the wrapped gifts out in those rows, each row centered, at whatever width the pile has.
+// Every tile keeps the size it would have in a full row; the grid has two tracks a tile so a
+// shorter row can sit half a tile in.
+const PILE_TILE = 104;
+const PILE_GAP = 12;
+function balancePile(el) {
+  let laid = '';
+  const lay = () => {
+    const tiles = [...el.children];
+    const width = el.clientWidth;
+    if (!width || !tiles.length) return;
+    const cols = Math.max(1, Math.floor((width + PILE_GAP) / (PILE_TILE + PILE_GAP)));
+    const key = `${cols}:${tiles.length}`;
+    if (key === laid) return;
+    laid = key;
+    el.style.gridTemplateColumns = `repeat(${cols * 2}, minmax(0, 1fr))`;
+    let index = 0;
+    evenRows(tiles.length, cols).forEach((size, row) => {
+      for (let place = 0; place < size; place += 1) {
+        const tile = tiles[index];
+        index += 1;
+        tile.style.gridRow = String(row + 1);
+        tile.style.gridColumn = `${1 + (cols - size) + place * 2} / span 2`;
+      }
+    });
+  };
+  // render() calls this as soon as the screen is in the page, so the first paint is already
+  // even; the observer covers the window changing width afterwards.
+  el.layPile = lay;
+  if (typeof ResizeObserver === 'function') new ResizeObserver(lay).observe(el);
+  return el;
+}
+
+window.addEventListener('resize', () => { for (const pile of document.querySelectorAll('.v-wrapped')) pile.layPile?.(); });
+
 function giftBoard(game, options, actor, mineId) {
   const wrapped = game.gifts.filter((g) => !g.opened);
   const opened = game.gifts.filter((g) => g.opened);
@@ -844,13 +890,13 @@ function giftBoard(game, options, actor, mineId) {
   return [
     wrapped.length ? h('section', { class: 'v-board' },
       h('h2', {}, `Wrapped (${wrapped.length})`),
-      h('div', { class: 'v-wrapped' }, wrapped.map((g) => {
+      balancePile(h('div', { class: 'v-wrapped' }, wrapped.map((g) => {
         const can = options.open.includes(g.id);
         return h(can ? 'button' : 'div', {
           class: `v-wrapped-gift${can ? ' is-open-able' : ''}`, type: can ? 'button' : null,
           'aria-label': can ? 'Open this gift' : null, onclick: can ? (event) => working(event.currentTarget, () => send('open', g.id)) : null,
         }, giftWrap(g), g.id === mineId ? h('span', { class: 'v-chip' }, 'Yours') : can ? h('span', { class: 'v-chip v-chip-ready' }, 'Open') : null);
-      }))) : null,
+      })))) : null,
     opened.length ? h('section', { class: 'v-board' },
       h('h2', {}, `Opened (${opened.length})`),
       h('div', { class: 'v-opened' }, opened.map((g) => {
