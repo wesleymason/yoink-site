@@ -1045,13 +1045,27 @@ function present(hosting = false) {
 
 // ---------- start ----------
 
-if (S.code) {
-  // A personal link (#k=…) moves a seat to this device.
+// A personal link (#k=…) moves a seat to this device. True when the address had one.
+function takePersonalLink() {
   const handed = location.hash.match(/k=([a-f0-9]{20,})/)?.[1];
-  if (handed) {
-    remember(S.code, handed);
-    history.replaceState(null, '', location.pathname + location.search);
-  }
+  if (!handed) return false;
+  remember(S.code, handed);
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
+
+if (S.code) {
+  takePersonalLink();
+  // Pasting a personal link into a tab that already has the game open changes only the part
+  // after the #, so the page isn't loaded again: take the seat from it here.
+  window.addEventListener('hashchange', () => {
+    if (S.present || !takePersonalLink()) return;
+    S.token = recall(S.code);
+    S.view = null;
+    S.mounted = null;
+    render();
+    poll();
+  });
   S.token = S.present ? null : recall(S.code);
   document.body.classList.toggle('v-presenting', S.present);
   const boot = S.token ? handedOver(S.code) : null;
