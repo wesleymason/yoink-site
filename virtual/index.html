@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Virtual White Elephant | Yoink</title>
   <meta name="description" content="Run a virtual white elephant gift exchange on a video call. Share one link, and everyone opens and steals from their own phone or laptop. Free, no sign-up.">
-  <!-- Linked from the homepage header. Not listed for search engines yet. -->
-  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://yoinkparty.com/virtual/">
   <meta name="theme-color" content="#FFF8EF">
   <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta property="og:site_name" content="Yoink">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://yoinkparty.com/virtual/">
   <meta property="og:title" content="Virtual White Elephant | Yoink">
   <meta property="og:description" content="A white elephant gift exchange for a video call. One link, no sign-up.">
   <meta property="og:image" content="https://yoinkparty.com/assets/img/og-card.png">
@@ -26,6 +26,15 @@
       var tag = document.createElement('script');
       tag.src = '/assets/analytics.js';
       document.head.appendChild(tag);
+    }
+    // The set-up page is listed by search engines. A game's own page never is: it has people's
+    // names and gifts on it.
+    if (/[?&]g=/.test(location.search)) {
+      var robots = document.createElement('meta');
+      robots.name = 'robots';
+      robots.content = 'noindex';
+      document.head.appendChild(robots);
+      document.querySelector('link[rel="canonical"]').remove();
     }
   </script>
 </head>
