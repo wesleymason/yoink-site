@@ -112,3 +112,49 @@ select cron.schedule(
       set games = excluded.games, started = excluded.started, finished = excluded.finished,
           players = excluded.players, updated_at = now()$$
 );
+
+-- A limit on new games, so a script can't fill the database. Each new game leaves a row with a
+-- scramble of the visitor's network address (index.ts makes it; the address itself is never
+-- stored), and rows are deleted after a day. The limits are roomy on purpose: everyone in an
+-- office can share one address.
+create table if not exists public.virtual_creates (
+  id   bigint generated always as identity primary key,
+  who  text not null,
+  at   timestamptz not null default now()
+);
+create index if not exists virtual_creates_who_at on public.virtual_creates (who, at);
+create index if not exists virtual_creates_at on public.virtual_creates (at);
+
+alter table public.virtual_creates enable row level security;
+revoke all on public.virtual_creates from anon, authenticated;
+
+-- True, and counted, when this visitor may make another game: 20 an hour and 60 a day each, and
+-- 3,000 a day for everyone together.
+create or replace function public.virtual_may_create(p_who text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  -- One at a time, so a burst of requests can't all be counted before any is written down.
+  perform pg_advisory_xact_lock(hashtext('virtual_may_create'));
+  if (p_who <> '' and (select count(*) from public.virtual_creates where who = p_who and at > now() - interval '1 hour') >= 20)
+    or (p_who <> '' and (select count(*) from public.virtual_creates where who = p_who and at > now() - interval '1 day') >= 60)
+    or (select count(*) from public.virtual_creates where at > now() - interval '1 day') >= 3000
+  then
+    return false;
+  end if;
+  insert into public.virtual_creates (who) values (p_who);
+  return true;
+end;
+$$;
+
+revoke all on function public.virtual_may_create(text) from public, anon, authenticated;
+grant execute on function public.virtual_may_create(text) to service_role;
+
+select cron.schedule(
+  'virtual-creates-cleanup',
+  '27 * * * *',
+  $$delete from public.virtual_creates where at < now() - interval '1 day'$$
+);

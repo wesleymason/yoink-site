@@ -28,11 +28,33 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKey(), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+// Who is asking, for the limit on new games only: a scramble of their network address, made with
+// the secret key so it can't be turned back into the address. A home's IPv6 addresses share their
+// first four groups, so those stand for all of them. Empty when there is no address to go on, and
+// then only the limit for everyone together applies.
+async function visitor(req: Request): Promise<string> {
+  const address = (req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0] ?? '').trim();
+  if (!address) return '';
+  const network = address.includes(':') && !address.includes('.') ? address.split('::')[0].split(':').slice(0, 4).join(':') : address;
+  const text = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', text.encode(secretKey()), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const signed = await crypto.subtle.sign('HMAC', key, text.encode(`new games ${network}`));
+  return [...new Uint8Array(signed)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
 // One per request. It remembers the row it just loaded, so saving can work out the new list of
 // seats without asking the database again.
-function makeStore() {
+function makeStore(req: Request) {
   let loaded: { code: string; version: number; seats: { player: string; hash: string }[] } | null = null;
   return {
+    // The limits themselves are in virtual_may_create() in schema.sql. If the check itself breaks,
+    // the game is let through: a broken counter shouldn't stop a party.
+    async mayCreate() {
+      const { data, error } = await db.rpc('virtual_may_create', { p_who: await visitor(req) });
+      if (error) console.error('virtual_may_create', error);
+      return error ? true : data !== false;
+    },
+
     async insert({ code, state, pub, seat }) {
       const { error } = await db.from(TABLE).insert({ code, state, pub, seats: [seat] });
       if (!error) return true;
@@ -89,7 +111,7 @@ Deno.serve(async (req) => {
   try { body = JSON.parse(raw || '{}'); } catch { return reply(400, { error: "That request didn't make sense." }); }
 
   try {
-    const out = await createService({ rules, store: makeStore() }).handle(body);
+    const out = await createService({ rules, store: makeStore(req) }).handle(body);
     return reply(out.status, out.body);
   } catch (error) {
     console.error(error);

@@ -4,6 +4,7 @@
 // store.insert({ code, state, pub, seat })                      -> false when the code is taken
 // store.load(code)                                              -> { version, state, history, seats } or null
 // store.save(code, version, { state, pub, history, addSeat, dropSeat }) -> false when someone else saved first
+// store.mayCreate()  (optional)                                 -> false when this visitor has made too many games
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const UNDO_DEPTH = 20;
@@ -72,6 +73,8 @@ export function createService({ rules: R, store, now = Date.now }) {
   const actions = {
     async create(body) {
       const state = R.newGame({ name: body.name, hostName: body.hostName, rules: body.rules });
+      // Asked only once the form is right, so a typo doesn't use up one of a visitor's games.
+      if (store.mayCreate && !(await store.mayCreate())) fail('Too many new games from your network. Try again in an hour.');
       const token = randomToken();
       const seat = { player: state.host, hash: await hash(token) };
       for (let attempt = 0; attempt < 6; attempt += 1) {

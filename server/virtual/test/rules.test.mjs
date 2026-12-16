@@ -719,3 +719,22 @@ test('the organizer switches the question in play for another one', async () => 
   assert.notEqual(next.game.prompt, started.game.prompt);
   assert.equal(next.game.current, started.game.current);
 });
+
+test('a visitor who has made too many games is refused, and a bad form is not counted', async () => {
+  let asked = 0;
+  const store = { ...memoryStore(), mayCreate: async () => { asked += 1; return asked <= 2; } };
+  const service = createService({ rules: R, store });
+  const create = (name) => service.handle({ action: 'create', name, hostName: 'Amy' });
+  assert.equal((await create('')).status, 400);
+  assert.equal(asked, 0);
+  assert.equal((await create('One')).status, 200);
+  const two = await create('Two');
+  assert.equal(two.status, 200);
+  const three = await create('Three');
+  assert.equal(three.status, 400);
+  assert.match(three.body.error, /Too many new games/);
+  assert.equal(store.games.size, 2);
+  // Only new games are limited: joining one that exists never asks.
+  assert.equal((await service.handle({ action: 'join', code: two.body.code, name: 'Ben' })).status, 200);
+  assert.equal(asked, 3);
+});
